@@ -8,7 +8,7 @@ Search academic papers you can read for free, then see at a glance which fields 
 
 No account. No API key. No cost. Seven free sources queried at once.
 
-![7 keyless sources](https://img.shields.io/badge/sources-7_keyless-34d399) ![96 backend tests passing](https://img.shields.io/badge/backend%20tests-96%20passing-818cf8)
+![7 keyless sources](https://img.shields.io/badge/sources-7_keyless-34d399) ![100 backend tests passing](https://img.shields.io/badge/backend%20tests-100%20passing-818cf8)
 
 ## Contents
 
@@ -94,7 +94,7 @@ All seven are free, keyless, and unmetered. Queried in parallel and merged.
 | 6 | Europe PMC | yes | Life sciences and biomedical ML; native citation counts |
 | 7 | DOAJ | yes | Open-access journals only |
 
-Enrichment: Crossref fills citation counts from DOIs; Semantic Scholar fills counts for arXiv papers by arXiv ID; ar5iv provides free HTML for arXiv papers.
+Enrichment: Crossref fills citation counts from DOIs and exact-title matches; Semantic Scholar fills counts for any row with an arXiv ID; Europe PMC and INSPIRE-HEP contribute native counts. The count carries the index that supplied it. Saved sets keep a permanent snapshot of the count and source at save time, so later searches cannot rewrite a saved record. If no free source has a count, the field stays null rather than showing a fake zero.
 
 Repeat searches come from disk cache in under a second.
 
@@ -144,7 +144,7 @@ It starts its own uvicorn and Vite on ports 8811/8812, then shuts them down.
 | Layer | What it proves | Cost |
 | --- | --- | --- |
 | encodings | No UTF-8 BOMs | instant |
-| pytest | 96 unit and regression tests, offline | ~6s |
+| pytest | 100 unit and regression tests, offline | ~6s |
 | build | Production bundle compiles | ~10s |
 | live API | 59 end-to-end checks plus one real upstream search | ~15s |
 | browser | Headless Chrome mount and click-through | ~40s |

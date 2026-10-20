@@ -105,6 +105,10 @@ export default function SetPanel({
                 {busy ? 'Saving…' : canSave ? 'Save set' : 'Search first'}
               </Button>
             </div>
+            <p className="text-xs text-ink-3">
+              Saving freezes each paper's citation count and source. Later searches
+              cannot overwrite the set.
+            </p>
             {!canSave && (
               <p className="text-xs text-ink-3">
                 Run a search first, then the results can be saved here.

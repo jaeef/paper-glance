@@ -345,6 +345,7 @@ def result_to_paper(metadata: dict[str, Any], index: int) -> Paper | None:
         language=None,
         venue=venue,
         cited_by_count=cited_by_count,
+        citation_source="INSPIRE-HEP" if cited_by_count is not None else None,
         authors=authors,
         author_count=author_count,
         domain="Physical Sciences",

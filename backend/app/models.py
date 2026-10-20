@@ -83,6 +83,9 @@ class Paper(BaseModel):
     venue: VenueSignals | None = None
 
     cited_by_count: int | None = None
+    # Which free index reported cited_by_count. Citation counts legitimately
+    # differ between indexes, so provenance is part of the data, not decoration.
+    citation_source: str | None = None
     referenced_works_count: int | None = None
 
     authors: list[Author] = Field(default_factory=list)

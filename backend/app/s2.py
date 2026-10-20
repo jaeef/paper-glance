@@ -129,8 +129,9 @@ def apply_to_paper(paper, record: dict[str, Any]) -> bool:
     changed = False
 
     citations = record.get("citationCount")
-    if isinstance(citations, int) and paper.cited_by_count is None:
+    if isinstance(citations, int) and not isinstance(citations, bool) and paper.cited_by_count is None:
         paper.cited_by_count = citations
+        paper.citation_source = "Semantic Scholar"
         changed = True
 
     oa = record.get("openAccessPdf")

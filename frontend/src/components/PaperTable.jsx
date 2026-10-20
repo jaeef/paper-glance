@@ -262,7 +262,14 @@ export default function PaperTable({ papers, selectedId, onSelect, index, densit
               </span>
 
               <span className="text-sm text-ink-2 text-right tnum">{paper.year ?? DASH}</span>
-              <span className="text-sm text-ink-2 text-right tnum">
+              <span
+                className="text-sm text-ink-2 text-right tnum"
+                title={
+                  paper.cited_by_count === null || paper.cited_by_count === undefined
+                    ? 'No free source returned a citation count'
+                    : `Citations reported by ${paper.citation_source || 'a free source'}`
+                }
+              >
                 {fmtInt(paper.cited_by_count)}
               </span>
               <span

@@ -206,6 +206,9 @@ async def fetch_citations_by_title(
             except (httpx.HTTPError, ValueError):
                 continue
 
+        if not isinstance(payload, dict):
+            continue
+
         matches: list[tuple[int, dict[str, Any]]] = []
         for item in (payload.get("message") or {}).get("items") or []:
             if title_key(_item_title(item)) != key:
@@ -241,6 +244,7 @@ def apply_to_paper(paper, record: dict[str, Any]) -> None:
     """Fill gaps only. Never overwrite a real upstream number with a Crossref one."""
     if record.get("cited_by_count") is not None and paper.cited_by_count is None:
         paper.cited_by_count = record["cited_by_count"]
+        paper.citation_source = "Crossref"
     if record.get("doi") and not paper.doi:
         paper.doi = record["doi"]
     venue = record.get("venue")

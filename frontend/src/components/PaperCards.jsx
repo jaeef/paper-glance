@@ -89,7 +89,15 @@ export default function PaperCards({ papers, selectedId, onSelect, density = 'de
 
             <div className="flex gap-4 text-xs text-ink-2 tnum">
               <span>{paper.year ?? '—'}</span>
-              <span>{fmtInt(paper.cited_by_count)} cites</span>
+              <span
+                title={
+                  paper.cited_by_count === null || paper.cited_by_count === undefined
+                    ? 'No free source returned a citation count'
+                    : `Citations reported by ${paper.citation_source || 'a free source'}`
+                }
+              >
+                {fmtInt(paper.cited_by_count)} cites
+              </span>
               {velocity !== null && <span>{fmtNum(velocity, 1)}/yr</span>}
             </div>
 

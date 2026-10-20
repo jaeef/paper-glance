@@ -454,6 +454,7 @@ def test_epmc_parses_a_record():
     assert paper.title.startswith("Orientation-Aware")
     assert paper.year == 2026
     assert paper.cited_by_count == 17, "native citation count, not a guess"
+    assert paper.citation_source == "Europe PMC"
     assert paper.pdf_url.endswith("/pdf")
     assert paper.oa_landing_page.endswith("PMC13148435")
     assert paper.venue.name == "Medical Image Analysis"
@@ -588,6 +589,7 @@ def test_inspire_parses_a_physics_record():
     assert paper.year == 2024
     assert paper.publication_date == "2024-06-01"
     assert paper.cited_by_count == 42, "native citation count"
+    assert paper.citation_source == "INSPIRE-HEP"
     assert paper.doi == "10.1103/PhysRevD.110.1"
     assert paper.arxiv_id == "2401.01234"
     assert paper.pdf_url == "https://arxiv.org/pdf/2401.01234"
@@ -797,6 +799,7 @@ def test_crossref_fills_gaps_only():
     paper = _paper("A", cited_by_count=None)
     apply_to_paper(paper, {"cited_by_count": 42, "venue": None})
     assert paper.cited_by_count == 42
+    assert paper.citation_source == "Crossref"
 
     existing = _paper("B", cited_by_count=7)
     apply_to_paper(existing, {"cited_by_count": 999, "venue": None})
@@ -915,6 +918,7 @@ async def test_the_enrichment_loop_actually_sets_the_retraction_flag(monkeypatch
     assert papers[0].is_retracted is True, "flag must survive the real code path"
     assert retractions_found == 1
     assert citations_added == 1, "the citation gap-fill must still work"
+    assert papers[0].citation_source == "Crossref"
 
 
 def test_the_paper_schema_has_no_phantom_impact_fields():
@@ -962,6 +966,7 @@ def test_s2_fills_citations_and_pdfs_for_arxiv():
     })
     assert changed is True
     assert paper.cited_by_count == 1
+    assert paper.citation_source == "Semantic Scholar"
     assert paper.pdf_url == "http://arxiv.org/pdf/2411.16792"
 
 
@@ -1684,7 +1689,7 @@ def test_pdf_only_filter_runs_after_enrichment(monkeypatch):
 
     monkeypatch.setattr(main_mod.hal_mod, "search_hal", ok_hal)
 
-    async def enrich(papers):
+    async def enrich(papers, limit=None):
         return (0, 0)
 
     monkeypatch.setattr(main_mod, "_enrich_papers", enrich)
@@ -1743,6 +1748,31 @@ def test_saved_set_endpoints_round_trip():
 
         assert client.delete(f"/api/sets/{set_id}").status_code == 200
         assert client.get(f"/api/sets/{set_id}").status_code == 404
+
+
+def test_saved_set_keeps_its_citation_snapshot():
+    """A saved set is a record: later searches must not rewrite its count."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as client:
+        created = client.post("/api/sets", json={
+            "name": "Frozen citations",
+            "query": "graph learning",
+            "papers": [{
+                "id": "rec:frozen",
+                "title": "A paper with a known count",
+                "cited_by_count": 17,
+                "citation_source": "Europe PMC",
+            }],
+        })
+        assert created.status_code == 201
+        set_id = created.json()["id"]
+
+        loaded = client.get(f"/api/sets/{set_id}").json()["papers"][0]
+        assert loaded["cited_by_count"] == 17
+        assert loaded["citation_source"] == "Europe PMC"
 
 
 def test_missing_set_is_404():

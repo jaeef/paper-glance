@@ -186,6 +186,7 @@ def result_to_paper(record: dict[str, Any], index: int) -> Paper | None:
         # Europe PMC publishes citation counts natively. Unlike OpenAIRE or
         # arXiv, this is a real number from the source itself.
         cited_by_count=cited,
+        citation_source="Europe PMC" if cited is not None else None,
         authors=authors,
         author_count=(record.get("authorString") or "").count(",") + 1 if record.get("authorString") else None,
         subfield=subfield,

@@ -90,7 +90,7 @@ export function HelpPanel({ onClose, health }) {
               ))}
             </div>
             <p className="text-ink-3 leading-relaxed">
-              Enriched with Crossref citations, Semantic Scholar metadata, and direct PDF downloads.
+              Enriched with Crossref citations (DOI and exact-title matching), Semantic Scholar metadata, and direct PDF downloads.
             </p>
           </div>
 

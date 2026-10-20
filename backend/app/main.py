@@ -103,6 +103,10 @@ def _merge_duplicate(existing: Paper, incoming: Paper) -> None:
         existing.pdf_url = incoming.pdf_url
     if incoming.cited_by_count is not None and existing.cited_by_count is None:
         existing.cited_by_count = incoming.cited_by_count
+        existing.citation_source = incoming.citation_source
+    elif existing.cited_by_count is not None and existing.citation_source is None:
+        # Provenance can arrive on the duplicate even when the number did not.
+        existing.citation_source = incoming.citation_source
     if incoming.arxiv_id and not existing.arxiv_id:
         existing.arxiv_id = incoming.arxiv_id
         existing.ar5iv_url = incoming.ar5iv_url
@@ -351,6 +355,7 @@ async def _enrich_papers(
                     continue
                 if paper.cited_by_count is None and record.get("cited_by_count") is not None:
                     paper.cited_by_count = record["cited_by_count"]
+                    paper.citation_source = "Crossref"
                     citations_added += 1
                 venue = record.get("venue")
                 if venue is not None and (
@@ -485,7 +490,9 @@ async def search(
         "sources": FREE_CHAIN,
         "ordering": "source-interleave-v1",
     }
-    search_cache_key = cache.make_key("api:search", search_params)
+    # v3 invalidates search responses cached before citation provenance was
+    # complete. Source caches remain warm.
+    search_cache_key = cache.make_key("api:search:v3", search_params)
     cached_search = cache.get(search_cache_key)
     if cached_search is not None:
         payload, _ = cached_search
@@ -694,7 +701,9 @@ async def search(
         if paper.source not in SOURCE_NAMES:
             paper.source = used_source.split("+")[0]
 
-    citations_resolved, retractions_found = await _enrich_papers(papers)
+    citations_resolved, retractions_found = await _enrich_papers(
+        papers, limit=min(max(per_page * 2, 20), 100)
+    )
 
     # Applied after enrichment, so a PDF found by Semantic Scholar counts.
     if pdf_only:
@@ -727,7 +736,7 @@ async def search(
         ),
         glance=compute_glance(papers) if papers else None,
     )
-    cache.set(search_cache_key, search_response.model_dump(), ttl=cache.WORKS_TTL, namespace="api:search")
+    cache.set(search_cache_key, search_response.model_dump(), ttl=cache.WORKS_TTL, namespace="api:search:v3")
     return search_response
 
 @app.post("/api/glance", response_model=Glance)

@@ -131,7 +131,11 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
               value={paper.cited_by_count === null || paper.cited_by_count === undefined
                 ? null
                 : fmtInt(paper.cited_by_count)}
-              hint={paper.cited_by_count === null ? 'no data' : 'all sources'}
+              hint={
+                paper.cited_by_count === null || paper.cited_by_count === undefined
+                  ? 'no data'
+                  : (paper.citation_source || 'free source')
+              }
               tone="ok"
             />
             <MetricTile
