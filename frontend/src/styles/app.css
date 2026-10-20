@@ -1,0 +1,243 @@
+/* ==========================================================================
+   Paper Glance — application entry stylesheet
+
+   Layer 3 of 3 plus the Tailwind v4 bridge.
+
+   Import order matters and is load-bearing:
+     1. primitives   raw values, theme-specific
+     2. semantics    roles that reference primitives
+     3. app.css      this file -- Tailwind, base, components, utilities
+
+   Tailwind v4 is CSS-first: there is no tailwind.config.js. The @theme block
+   below is what exposes the semantic layer as utilities, so `bg-surface`,
+   `text-ink-2` and `border-rule` are generated rather than hand-written.
+   ========================================================================== */
+
+@import 'tailwindcss';
+@import './tokens.primitives.css';
+@import './tokens.semantic.css';
+
+@source '../**/*.{js,jsx}';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ---------- Expose the semantic layer as Tailwind utilities ----------
+   Every entry references a var() rather than repeating a literal, so
+   retheming stays a one-block edit in tokens.semantic.css. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-hover: var(--surface-hover);
+  --color-active: var(--surface-active);
+
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-inverse: var(--ink-inverse);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+
+  --color-ok: var(--ok-text);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-border: var(--ok-border);
+  --color-warn: var(--warn-text);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-border: var(--warn-border);
+  --color-danger: var(--danger-text);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+
+  --color-cluster-1: var(--cluster-1);
+  --color-cluster-2: var(--cluster-2);
+  --color-cluster-3: var(--cluster-3);
+  --color-cluster-4: var(--cluster-4);
+  --color-cluster-5: var(--cluster-5);
+  --color-cluster-6: var(--cluster-6);
+  --color-cluster-7: var(--cluster-7);
+  --color-cluster-8: var(--cluster-8);
+
+  --radius-xs: var(--p-radius-xs);
+  --radius-sm: var(--p-radius-sm);
+  --radius-md: var(--p-radius-md);
+  --radius-lg: var(--p-radius-lg);
+  --radius-xl: var(--p-radius-xl);
+
+  --shadow-pop: var(--elev-pop);
+  --shadow-overlay: var(--elev-overlay);
+
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+
+  --text-xs: var(--p-font-xs);
+  --text-sm: var(--p-font-sm);
+  --text-md: var(--p-font-md);
+  --text-lg: var(--p-font-lg);
+  --text-xl: var(--p-font-xl);
+  --text-2xl: var(--p-font-2xl);
+
+  --radius-pill: var(--p-radius-pill);
+}
+
+/* ---------- Base ---------- */
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: var(--rule);
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--p-font-md);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+  }
+
+  /* Numerals must not change width. Every metric in this app is a number
+     that gets compared against the number above it, so a proportional digit
+     would make the column ragged and the comparison slower. */
+  :where(table, [data-numeric], .tnum) {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  /* Focus is visible for keyboards, always, and never clipped. */
+  :focus {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--p-radius-sm);
+  }
+
+  ::selection {
+    background: var(--accent-wash);
+  }
+
+  /* Search fields use one custom clear button. Chromium/Edge otherwise paint
+     their own cancel glyph inside type="search", which reads as two close
+     buttons side by side. */
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-decoration,
+  input[type='search']::-webkit-search-results-button,
+  input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
+  input[type='search']::-ms-clear {
+    display: none;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--rule-strong);
+    border: 3px solid var(--canvas);
+    border-radius: var(--p-radius-pill);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--rule-hover);
+  }
+
+  @media (forced-colors: active) {
+    * {
+      border-color: CanvasText;
+    }
+    :focus-visible {
+      outline: 3px solid Highlight;
+    }
+  }
+}
+
+/* ---------- Reusable primitives ---------- */
+
+@layer components {
+  /* A section boundary is a rule plus space, not a box. The app has no card
+     component outside of overlays, deliberately: nested rounded boxes
+     eventually stop meaning "container". */
+  .rule-b {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .rule-t {
+    border-top: 1px solid var(--rule);
+  }
+
+  .micro {
+    font-size: var(--p-font-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .hairline {
+    background: var(--rule);
+    height: 1px;
+    width: 100%;
+  }
+}
+
+/* ---------- Utilities ---------- */
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The stacked set of toasts animates as a list. */
+  .stack-fade {
+    animation: stack-fade var(--p-dur-overlay) var(--p-ease-fade);
+  }
+}
+
+@keyframes stack-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
