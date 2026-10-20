@@ -27,6 +27,7 @@ import {
   ApiError,
 } from './api'
 import { useAnnouncer, useHotkeys } from './lib/hooks'
+import { SOURCE_NAMES } from './lib/sources'
 
 import Logo from './components/Logo'
 import { Badge } from './components/ui/badge'
@@ -42,14 +43,6 @@ import PaperDetail from './components/PaperDetail'
 import Pagination from './components/Pagination'
 import SetPanel from './components/SetPanel'
 import { TonalBanner, Loading, EmptyState, HelpPanel } from './components/States'
-
-const SOURCE_NAMES = {
-  openaire: 'OpenAIRE',
-  hal: 'HAL',
-  arxiv: 'arXiv',
-  epmc: 'Europe PMC',
-  doaj: 'DOAJ',
-}
 
 const DENSITY_LEVELS = [
   { value: 'compact', label: 'Compact rows', icon: Rows4 },
@@ -633,7 +626,7 @@ export default function App() {
       {isInitialSearch && <Loading />}
 
       {!loading && !error && !hasResults && (
-        <EmptyState title="Search across arXiv, OpenAIRE, HAL, Europe PMC & DOAJ" icon={SearchX}>
+        <EmptyState title="Search across seven free sources" icon={SearchX}>
           Search academic papers you can read for free, then see at a glance which fields they
           belong to and when they appeared. Type a topic above and press Search.
         </EmptyState>

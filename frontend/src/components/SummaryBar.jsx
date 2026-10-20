@@ -1,6 +1,7 @@
 import { FileDown, FlaskConical, OctagonX, Lock, FileText } from 'lucide-react'
 
 import { fmtInt, fmtCompact, DASH } from '../lib/format'
+import { SOURCE_NAMES } from '../lib/sources'
 import { Badge } from './ui/badge'
 
 /**
@@ -122,12 +123,9 @@ export function SignalChips({ paper }) {
     )
   }
   if (paper.source) {
-    const names = {
-      openaire: 'OpenAIRE', hal: 'HAL', arxiv: 'arXiv', epmc: 'Europe PMC', doaj: 'DOAJ',
-    }
     chips.push(
       <Badge key="src" tone="cyan" icon={FileText}>
-        {names[paper.source] || paper.source}
+        {SOURCE_NAMES[paper.source] || paper.source}
       </Badge>,
     )
   }

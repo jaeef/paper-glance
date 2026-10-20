@@ -111,6 +111,66 @@ EPMC_RECORD = {
          "url": "https://europepmc.org/articles/PMC13148435/pdf"}]},
 }
 
+OPENREVIEW_NOTE = {
+    "id": "abc123",
+    "forum": "abc123",
+    "pdate": 1740000000000,
+    "cdate": 1739000000000,
+    "license": "CC BY 4.0",
+    "content": {
+        "title": {"value": "Diffusion Models for Scientific Imaging"},
+        "abstract": {"value": "We propose a diffusion model for imaging."},
+        "authors": {"value": ["Ada Lovelace", "Alan Turing"]},
+        "venue": {"value": "ICLR 2025 Poster"},
+        "venueid": {"value": "ICLR.cc/2025/Conference"},
+        "pdf": {"value": "/pdf/abc123.pdf"},
+        "keywords": {"value": ["diffusion", "generative models"]},
+        "primary_area": {"value": "generative models"},
+        "doi": {"value": "10.1000/openreview"},
+    },
+}
+
+OPENREVIEW_ARCHIVE_NOTE = {
+    "id": "archive1",
+    "forum": "archive1",
+    "pdate": 1761300000000,
+    "content": {
+        "title": {"value": "A Direct Upload"},
+        "abstract": {"value": "An archived paper."},
+        "authors": {"value": ["Grace Hopper"]},
+        "venue": {"value": "watermarking, diffusion models"},
+        "venueid": {"value": "OpenReview.net/Archive"},
+        "html": {"value": "https://example.org/camera-ready.pdf"},
+    },
+}
+
+INSPIRE_RECORD = {
+    "control_number": 123456,
+    "titles": [{"title": "Quantum Diffusion Models"}],
+    "abstracts": [{"value": "A quantum diffusion model."}],
+    "authors": [
+        {"full_name": "Ada Lovelace",
+         "ids": [{"schema": "ORCID", "value": "0000-0001-2345-6789"}],
+         "affiliations": [{"value": "CERN"}]},
+        {"full_name": "Alan Turing"},
+    ],
+    "author_count": 2,
+    "publication_info": [{
+        "journal_title": "Phys. Rev. D", "journal_volume": "110",
+        "year": 2024, "page_start": "1", "page_end": "10",
+    }],
+    "dois": [{"value": "10.1103/PhysRevD.110.1"}],
+    "arxiv_eprints": [{"value": "2401.01234", "categories": ["hep-th"]}],
+    "preprint_date": "2024-01",
+    "imprints": [{"date": "2024-06-01"}],
+    "citation_count": 42,
+    "document_type": ["article"],
+    "inspire_categories": [{"term": "Phenomenology-HEP"}],
+    "keywords": [{"value": "diffusion"}],
+    "license": [{"license": "CC-BY-4.0"}],
+    "documents": [{"filename": "paper.pdf", "url": "https://inspirehep.net/files/abc"}],
+}
+
 OPENAIRE_ENTRY = {
     "metadata": {"oaf:entity": {"oaf:result": {
         "title": [{"@classid": "main title", "$": "A Diffusion Super-Resolution Method"},
@@ -429,6 +489,199 @@ def test_epmc_skips_malformed():
 
 
 # --------------------------------------------------------------------------
+# OpenReview - free ML conference papers
+# --------------------------------------------------------------------------
+
+
+def test_openreview_parses_a_conference_paper():
+    from app.openreview import result_to_paper
+
+    paper = result_to_paper(OPENREVIEW_NOTE, 0)
+    assert paper.title == "Diffusion Models for Scientific Imaging"
+    assert paper.year == 2025
+    assert paper.doi == "10.1000/openreview"
+    assert paper.venue.name == "ICLR 2025 Poster"
+    assert paper.venue.type == "conference"
+    assert paper.pdf_url == "https://openreview.net/pdf/abc123.pdf"
+    assert paper.oa_landing_page == "https://openreview.net/forum?id=abc123"
+    assert paper.license == "CC BY 4.0"
+    assert paper.subfield == "Generative models"
+    assert [a.name for a in paper.authors] == ["Ada Lovelace", "Alan Turing"]
+    assert paper.cited_by_count is None, "OpenReview publishes no citation counts"
+
+
+def test_openreview_archive_upload_is_a_repository_not_a_venue():
+    from app.openreview import result_to_paper
+
+    paper = result_to_paper(OPENREVIEW_ARCHIVE_NOTE, 0)
+    assert paper.venue.type == "repository"
+    assert paper.pdf_url == "https://example.org/camera-ready.pdf"
+
+
+def test_openreview_skips_malformed_notes():
+    from app.openreview import result_to_paper
+
+    assert result_to_paper({}, 0) is None
+    assert result_to_paper({"content": {}}, 0) is None
+    assert result_to_paper({"content": {"title": {"value": "  "}}}, 0) is None
+    assert result_to_paper("nope", 0) is None
+
+
+async def _openreview_with_response(payload, monkeypatch, status=200):
+    from app import openreview as openreview_mod
+
+    class _Resp:
+        status_code = status
+        text = ""
+
+        def json(self):
+            return payload
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(openreview_mod.httpx, "AsyncClient", _Client)
+
+    async def _no_throttle():
+        return None
+
+    monkeypatch.setattr(openreview_mod, "_throttle", _no_throttle)
+    monkeypatch.setattr(openreview_mod.cache, "get", lambda key: None)
+    return openreview_mod
+
+
+async def test_openreview_empty_response(monkeypatch):
+    mod = await _openreview_with_response({"notes": [], "count": 0}, monkeypatch)
+    papers, total = await mod.search_openreview("nothing")
+    assert papers == []
+    assert total == 0
+
+
+async def test_openreview_rate_limit_is_typed(monkeypatch):
+    mod = await _openreview_with_response({}, monkeypatch, status=429)
+    with pytest.raises(mod.OpenReviewError) as excinfo:
+        await mod.search_openreview("diffusion")
+    assert excinfo.value.kind == "rate_limited"
+    assert excinfo.value.status == 429
+
+
+# --------------------------------------------------------------------------
+# INSPIRE-HEP - free physics and astronomy
+# --------------------------------------------------------------------------
+
+
+def test_inspire_parses_a_physics_record():
+    from app.inspire import result_to_paper
+
+    paper = result_to_paper(INSPIRE_RECORD, 0)
+    assert paper.title == "Quantum Diffusion Models"
+    assert paper.year == 2024
+    assert paper.publication_date == "2024-06-01"
+    assert paper.cited_by_count == 42, "native citation count"
+    assert paper.doi == "10.1103/PhysRevD.110.1"
+    assert paper.arxiv_id == "2401.01234"
+    assert paper.pdf_url == "https://arxiv.org/pdf/2401.01234"
+    assert paper.venue.name == "Phys. Rev. D"
+    assert paper.venue.type == "journal"
+    assert paper.subfield == "Phenomenology-HEP"
+    assert paper.license == "CC-BY-4.0"
+    assert paper.authors[0].orcid == "0000-0001-2345-6789"
+    assert paper.authors[0].institutions == ["CERN"]
+    assert paper.author_count == 2
+
+
+def test_inspire_uses_a_pdf_document_when_there_is_no_arxiv_id():
+    from app.inspire import result_to_paper
+
+    record = dict(INSPIRE_RECORD)
+    record.pop("arxiv_eprints")
+    paper = result_to_paper(record, 0)
+    assert paper.arxiv_id is None
+    assert paper.pdf_url == "https://inspirehep.net/files/abc"
+    assert paper.is_oa is True
+
+
+def test_inspire_never_invents_a_pdf_or_citation():
+    from app.inspire import result_to_paper
+
+    record = dict(INSPIRE_RECORD)
+    record.pop("arxiv_eprints")
+    record.pop("documents")
+    record.pop("citation_count")
+    record.pop("license")
+    paper = result_to_paper(record, 0)
+    assert paper.pdf_url is None
+    assert paper.cited_by_count is None
+    assert paper.is_oa is None
+
+
+def test_inspire_skips_malformed_records():
+    from app.inspire import result_to_paper
+
+    assert result_to_paper({}, 0) is None
+    assert result_to_paper({"titles": []}, 0) is None
+    assert result_to_paper("nope", 0) is None
+
+
+async def _inspire_with_response(payload, monkeypatch, status=200):
+    from app import inspire as inspire_mod
+
+    class _Resp:
+        status_code = status
+        text = ""
+
+        def json(self):
+            return payload
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(inspire_mod.httpx, "AsyncClient", _Client)
+
+    async def _no_throttle():
+        return None
+
+    monkeypatch.setattr(inspire_mod, "_throttle", _no_throttle)
+    monkeypatch.setattr(inspire_mod.cache, "get", lambda key: None)
+    return inspire_mod
+
+
+async def test_inspire_empty_response(monkeypatch):
+    mod = await _inspire_with_response({"hits": {"hits": [], "total": 0}}, monkeypatch)
+    papers, total = await mod.search_inspire("nothing")
+    assert papers == []
+    assert total == 0
+
+
+async def test_inspire_rate_limit_is_typed(monkeypatch):
+    mod = await _inspire_with_response({}, monkeypatch, status=429)
+    with pytest.raises(mod.InspireError) as excinfo:
+        await mod.search_inspire("diffusion")
+    assert excinfo.value.kind == "rate_limited"
+    assert excinfo.value.status == 429
+
+
+# --------------------------------------------------------------------------
 # OpenAIRE
 # --------------------------------------------------------------------------
 
@@ -559,6 +812,77 @@ def test_crossref_replaces_a_repository_venue():
     assert paper.venue.name == "Nature"
 
 
+def test_crossref_title_matching_is_exact_only():
+    from app.crossref import title_key
+
+    assert title_key("Neighborhood Attention Transformer") == "neighborhood attention transformer"
+    assert title_key("Neighbourhood  Attention-Transformer") != title_key(
+        "Neighborhood Attention Transformer"
+    )
+    assert title_key("Café Society") == "cafe society"
+
+
+async def test_crossref_title_lookup_fills_a_missing_doi_and_count(monkeypatch):
+    from app import crossref as crossref_mod
+
+    payload = {
+        "message": {
+            "items": [
+                {
+                    "title": ["Neighborhood Attention Transformer Multiple Instance Learning"],
+                    "DOI": "10.9999/wrong",
+                    "is-referenced-by-count": 999,
+                },
+                {
+                    "title": ["Neighborhood Attention Transformer"],
+                    "DOI": "10.1109/cvpr52729.2023.00599",
+                    "is-referenced-by-count": 477,
+                    "container-title": ["CVPR"],
+                    "type": "proceedings-article",
+                },
+            ]
+        }
+    }
+
+    class _Resp:
+        status_code = 200
+
+        def json(self):
+            return payload
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    async def _no_throttle():
+        return None
+
+    monkeypatch.setattr(crossref_mod.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(crossref_mod, "_throttle", _no_throttle)
+    monkeypatch.setattr(crossref_mod.cache, "get", lambda key: None)
+
+    records = await crossref_mod.fetch_citations_by_title(
+        ["Neighborhood Attention Transformer"]
+    )
+    record = records[crossref_mod.title_key("Neighborhood Attention Transformer")]
+    assert record["doi"] == "10.1109/cvpr52729.2023.00599"
+    assert record["cited_by_count"] == 477
+
+    paper = _paper("title-match", title="Neighborhood Attention Transformer")
+    crossref_mod.apply_to_paper(paper, record)
+    assert paper.doi == "10.1109/cvpr52729.2023.00599"
+    assert paper.cited_by_count == 477
+
+
 async def test_the_enrichment_loop_actually_sets_the_retraction_flag(monkeypatch):
     """Regression: is_retracted was dead code in the running app.
 
@@ -685,6 +1009,25 @@ def test_s2_enrichment_is_capped_per_search():
 
     assert 1 <= MAX_PAPERS_PER_SEARCH <= 12
     assert inspect.iscoroutinefunction(enrich_arxiv_papers)
+
+
+async def test_s2_enriches_an_arxiv_id_from_another_source(monkeypatch):
+    """OpenAIRE/HAL/INSPIRE rows often carry an arXiv ID; do not skip them."""
+    from app import s2
+
+    seen = []
+
+    async def fake_fetch(arxiv_id):
+        seen.append(arxiv_id)
+        return {"citationCount": 9}
+
+    monkeypatch.setattr(s2, "fetch_by_arxiv_id", fake_fetch)
+    paper = _paper("merged", source="openaire", arxiv_id="2401.01234")
+
+    resolved = await s2.enrich_arxiv_papers([paper])
+    assert resolved == 1
+    assert paper.cited_by_count == 9
+    assert seen == ["2401.01234"]
 
 
 # --------------------------------------------------------------------------
@@ -931,7 +1274,9 @@ def test_health_declares_a_keyless_product():
     assert body["status"] == "ok"
     assert "none" in body["cost"].lower()
     names = {s["id"] for s in body["sources"]}
-    assert names == {"openaire", "hal", "arxiv", "epmc", "doaj"}
+    assert names == {
+        "openaire", "openreview", "hal", "arxiv", "inspire", "epmc", "doaj"
+    }
     assert all(not s.get("metered", False) for s in body["sources"])
 
 
@@ -990,25 +1335,31 @@ def test_search_rejects_a_short_topic():
 def test_the_chain_has_no_metered_member():
     from app.main import FREE_CHAIN
 
-    assert FREE_CHAIN == ["openaire", "hal", "arxiv", "epmc", "doaj"]
+    assert FREE_CHAIN == [
+        "openaire", "openreview", "hal", "arxiv", "inspire", "epmc", "doaj"
+    ]
     assert len(set(FREE_CHAIN)) == len(FREE_CHAIN), "no duplicates"
     for name in FREE_CHAIN:
-        assert name in {"openaire", "hal", "arxiv", "epmc", "doaj"}
+        assert name in {
+            "openaire", "openreview", "hal", "arxiv", "inspire", "epmc", "doaj"
+        }
 
 
 def _mock_sources(monkeypatch, **per_source):
     """Replace every source in the chain with the given coroutine function.
 
     Unlisted sources return nothing. Required for any default-mode test: the
-    chain queries all five concurrently, so an unmocked source would make a real
-    network call.
+    chain queries all seven concurrently, so an unmocked source would make a
+    real network call.
     """
     from app import main as main_mod
 
     modules = {
         "openaire": (main_mod.openaire_mod, "search_openaire"),
+        "openreview": (main_mod.openreview_mod, "search_openreview"),
         "hal": (main_mod.hal_mod, "search_hal"),
         "arxiv": (main_mod.arxiv_mod, "search_arxiv"),
+        "inspire": (main_mod.inspire_mod, "search_inspire"),
         "epmc": (main_mod.epmc_mod, "search_epmc"),
         "doaj": (main_mod.doaj_mod, "search_doaj"),
     }
@@ -1024,6 +1375,19 @@ def _mock_sources(monkeypatch, **per_source):
     for name, (module, attr) in modules.items():
         fn = per_source.get(name, empty)
         monkeypatch.setattr(module, attr, wrap(fn))
+
+    # These API-surface tests are about dispatch, merging and dedupe. Keep the
+    # citation enrichment offline too; otherwise a missing count triggers a
+    # real Crossref title search and the unit suite stops being offline.
+    async def no_citations(*args, **kwargs):
+        return {}
+
+    async def no_s2(*args, **kwargs):
+        return 0
+
+    monkeypatch.setattr(main_mod.crossref_mod, "fetch_citations_and_venues", no_citations)
+    monkeypatch.setattr(main_mod.crossref_mod, "fetch_citations_by_title", no_citations)
+    monkeypatch.setattr(main_mod, "enrich_arxiv_papers", no_s2)
 
 
 def test_all_sources_are_queried(monkeypatch):
@@ -1132,7 +1496,7 @@ def test_a_failing_source_does_not_sink_the_search(monkeypatch):
 def test_an_untyped_source_exception_does_not_sink_the_search(monkeypatch):
     """Regression: only typed source errors were caught.
 
-    run() caught asyncio.TimeoutError and the five declared source errors.
+    run() caught asyncio.TimeoutError and the declared source errors.
     Anything else an adapter raised -- a JSONDecodeError on a truncated body,
     an AttributeError on a field an upstream quietly renamed, an IndexError in
     a parser -- escaped run(), escaped asyncio.gather, and surfaced as an
@@ -1216,6 +1580,35 @@ def test_a_doi_record_matches_a_doi_less_one_by_title():
     assert _identity_keys(with_doi) & _identity_keys(without_doi)
 
 
+def test_relevance_order_interleaves_sources():
+    """A broad first source must not hide every specialist source on page one."""
+    from app.main import _interleave_by_source
+
+    papers = [
+        _paper("a1", source="openaire"),
+        _paper("a2", source="openaire"),
+        _paper("b1", source="openreview"),
+        _paper("c1", source="inspire"),
+    ]
+    assert [p.id for p in _interleave_by_source(papers)] == [
+        "rec:a1", "rec:b1", "rec:c1", "rec:a2"
+    ]
+
+
+def test_citation_order_is_global_and_keeps_unknown_counts_last():
+    from app.main import _order_papers
+
+    papers = [
+        _paper("unknown", cited_by_count=None),
+        _paper("five", cited_by_count=5),
+        _paper("zero", cited_by_count=0),
+        _paper("nine", cited_by_count=9),
+    ]
+    assert [p.id for p in _order_papers(papers, "citations")] == [
+        "rec:nine", "rec:five", "rec:zero", "rec:unknown"
+    ]
+
+
 def test_the_chain_is_time_bounded(monkeypatch):
     """A hung upstream must not hang the search."""
     import asyncio
@@ -1236,14 +1629,16 @@ def test_the_chain_is_time_bounded(monkeypatch):
         await asyncio.sleep(120)
         return ([], 0)
 
-    for name in ("search_openaire", "search_hal", "search_arxiv",
-                 "search_epmc", "search_doaj"):
-        monkeypatch.setattr(getattr(main_mod, "hal_mod" if name == "search_hal"
-                                    else "openaire_mod" if name == "search_openaire"
-                                    else "arxiv_mod" if name == "search_arxiv"
-                                    else "epmc_mod" if name == "search_epmc"
-                                    else "doaj_mod"),
-                            name, hangs)
+    for module, attr in (
+        (main_mod.openaire_mod, "search_openaire"),
+        (main_mod.openreview_mod, "search_openreview"),
+        (main_mod.hal_mod, "search_hal"),
+        (main_mod.arxiv_mod, "search_arxiv"),
+        (main_mod.inspire_mod, "search_inspire"),
+        (main_mod.epmc_mod, "search_epmc"),
+        (main_mod.doaj_mod, "search_doaj"),
+    ):
+        monkeypatch.setattr(module, attr, hangs)
 
     with TestClient(app) as client:
         response = client.get("/api/search", params={"topic": "test topic"})

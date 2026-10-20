@@ -4,20 +4,13 @@ import {
 } from 'lucide-react'
 
 import { fmtInt, fmtNum, citesPerYear, doiOf, cleanMarkup } from '../lib/format'
+import { SOURCE_NAMES } from '../lib/sources'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from './ui/dialog'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Banner } from './ui/feedback'
-
-const SOURCE_NAMES = {
-  openaire: 'OpenAIRE',
-  hal: 'HAL',
-  arxiv: 'arXiv',
-  epmc: 'Europe PMC',
-  doaj: 'DOAJ',
-}
 
 function Meta({ k, v, title }) {
   // A field with no value renders as absent, not as an empty cell. This is

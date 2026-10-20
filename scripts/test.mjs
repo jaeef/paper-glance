@@ -8,9 +8,9 @@
  * Five layers, in ascending cost:
  *
  *   1. encodings      UTF-8 BOM scan (a BOM silently breaks vite build)
- *   2. pytest         83 unit + regression tests, offline, free, ~6s
+ *   2. pytest         96 unit + regression tests, offline, free, ~6s
  *   3. build          production bundle compiles and code-splits
- *   4. live API       57 end-to-end checks against a real uvicorn
+ *   4. live API       59 end-to-end checks against a real uvicorn
  *   5. browser        headless Chrome: mount smoke + real click-through
  *
  * The server layers need uvicorn and vite. This script starts both itself,

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { SlidersHorizontal, RotateCcw, Search, X, FileDown, Globe } from 'lucide-react'
 
 import { CURRENT_YEAR } from '../lib/format'
+import { SOURCE_OPTIONS } from '../lib/sources'
 import { Button } from './ui/button'
 import { Input, Select } from './ui/input'
 import { Disclosure, FilterChip } from './ui/controls'
@@ -11,15 +12,6 @@ const SORTS = [
   { value: 'relevance', label: 'Best match' },
   { value: 'citations', label: 'Most cited' },
   { value: 'recent', label: 'Newest' },
-]
-
-const SOURCES = [
-  { value: 'all', label: 'All sources' },
-  { value: 'openaire', label: 'OpenAIRE — broadest' },
-  { value: 'hal', label: 'HAL — direct PDFs, CS/ML' },
-  { value: 'arxiv', label: 'arXiv — preprints' },
-  { value: 'epmc', label: 'Europe PMC — life sciences' },
-  { value: 'doaj', label: 'DOAJ — open-access journals' },
 ]
 
 const WORK_TYPES = [
@@ -98,7 +90,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
             type="search"
             autoComplete="off"
             autoFocus
-            placeholder="Search papers across arXiv, HAL, OpenAIRE, Europe PMC, DOAJ…"
+            placeholder="Search papers across 7 free sources…"
             value={draft.topic}
             onChange={set('topic')}
             required
@@ -212,7 +204,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
                   ))}
                 </Select>
                 <Select id="source" label="Search in" value={draft.source} onChange={set('source')}>
-                  {SOURCES.map((o) => (
+                  {SOURCE_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </Select>

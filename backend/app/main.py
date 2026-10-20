@@ -30,7 +30,9 @@ from . import doaj as doaj_mod
 from . import epmc as epmc_mod
 from . import hal as hal_mod
 from . import export as export_mod
+from . import inspire as inspire_mod
 from . import openaire as openaire_mod
+from . import openreview as openreview_mod
 from . import store
 from .insights import compute_glance
 from .models import (
@@ -44,6 +46,7 @@ from .models import (
 )
 from .hal import HalError
 from .s2 import enrich_arxiv_papers
+from .sources import FREE_CHAIN, SOURCE_DEADLINES, SOURCE_NAMES, SOURCE_SPECS
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -54,41 +57,17 @@ app = FastAPI(
     description="Search free scholarly literature and understand a set at a glance.",
 )
 
-# Hard per-source deadlines, in seconds. A search must never hang because one
-# upstream is slow.
+# Source ids, display names and hard deadlines live in sources.py. Every entry
+# there is free, keyless and unmetered.
 #
-# arXiv is tight on purpose. Measured: when its shared pool is exhausted it burns
-# its internal retries for 60s+ before giving up, which is far too long to make
-# someone wait. Cutting it short loses arXiv results in that situation, which is
-# the correct trade -- a fast "no" beats a slow "yes". Its 3s politeness rule
-# also means a cold arXiv request often needs 5-10s on its own.
-SOURCE_DEADLINES = {
-    "openaire": 25.0, "hal": 20.0, "arxiv": 14.0, "epmc": 20.0, "doaj": 18.0,
-}
-
+# Deadlines are deliberately tight. arXiv is tightest because, when its shared
+# pool is exhausted, it can burn internal retries for 60s+ before giving up. A
+# fast "no" beats a slow "yes"; the other sources still contribute.
+#
 # Citation enrichment is a nice-to-have. It must never be the reason a search
 # feels slow, so it gets a small slice of the budget and whatever it misses is
 # simply reported as missing.
 ENRICH_DEADLINE = 8.0
-
-# The chain. Every source is keyless and unmetered -- there is no paid or
-# account-gated provider in this product.
-#
-# Order matters, and it is not alphabetical:
-#   openaire  broadest and most reliable; aggregates arXiv, Zenodo, HAL
-#   hal       direct author-deposited PDFs, strongest for CS/ML
-#   arxiv     free PDFs everywhere, but rate-limited and no citation counts
-#   epmc      life sciences, and the only source with native citation counts
-#   doaj      open-access journals only, so free full text is guaranteed
-FREE_CHAIN = ["openaire", "hal", "arxiv", "epmc", "doaj"]
-
-SOURCE_NAMES = {
-    "openaire": "OpenAIRE",
-    "hal": "HAL",
-    "arxiv": "arXiv",
-    "epmc": "Europe PMC",
-    "doaj": "DOAJ",
-}
 
 
 def _identity_keys(paper: Paper) -> set[str]:
@@ -109,6 +88,130 @@ def _identity_keys(paper: Paper) -> set[str]:
     if not keys:
         keys.add("id:" + paper.id)
     return keys
+
+
+def _merge_duplicate(existing: Paper, incoming: Paper) -> None:
+    """Fill gaps on the copy already kept, never overwrite real data.
+
+    Sources disagree about which fields they publish. OpenAIRE may know the DOI
+    but not the PDF; OpenReview may have the conference venue and direct PDF;
+    arXiv may have the arXiv identifier. Keeping the first record's title and
+    source, then filling only missing fields, preserves provenance while making
+    the merged row more useful.
+    """
+    if incoming.pdf_url and not existing.pdf_url:
+        existing.pdf_url = incoming.pdf_url
+    if incoming.cited_by_count is not None and existing.cited_by_count is None:
+        existing.cited_by_count = incoming.cited_by_count
+    if incoming.arxiv_id and not existing.arxiv_id:
+        existing.arxiv_id = incoming.arxiv_id
+        existing.ar5iv_url = incoming.ar5iv_url
+    if incoming.doi and not existing.doi:
+        existing.doi = incoming.doi
+    if incoming.abstract and not existing.abstract:
+        existing.abstract = incoming.abstract
+        existing.has_abstract = True
+    if incoming.authors and not existing.authors:
+        existing.authors = incoming.authors
+    if incoming.author_count and not existing.author_count:
+        existing.author_count = incoming.author_count
+    if incoming.year is not None and existing.year is None:
+        existing.year = incoming.year
+    if incoming.publication_date and not existing.publication_date:
+        existing.publication_date = incoming.publication_date
+
+    # A repository stub is weaker than a real journal or conference venue.
+    if incoming.venue and (
+        existing.venue is None
+        or (existing.venue.type == "repository" and incoming.venue.type != "repository")
+    ):
+        existing.venue = incoming.venue
+
+    if incoming.oa_landing_page and not existing.oa_landing_page:
+        existing.oa_landing_page = incoming.oa_landing_page
+    if incoming.license and not existing.license:
+        existing.license = incoming.license
+    if existing.is_oa is None and incoming.is_oa is not None:
+        existing.is_oa = incoming.is_oa
+    if incoming.oa_status and not existing.oa_status:
+        existing.oa_status = incoming.oa_status
+    if incoming.oa_version and not existing.oa_version:
+        existing.oa_version = incoming.oa_version
+    if incoming.keywords and not existing.keywords:
+        existing.keywords = incoming.keywords
+    if incoming.topics and not existing.topics:
+        existing.topics = incoming.topics
+    if incoming.subfield and not existing.subfield:
+        existing.subfield = incoming.subfield
+    if incoming.field and not existing.field:
+        existing.field = incoming.field
+    if incoming.domain and not existing.domain:
+        existing.domain = incoming.domain
+    if incoming.volume and not existing.volume:
+        existing.volume = incoming.volume
+    if incoming.issue and not existing.issue:
+        existing.issue = incoming.issue
+    if incoming.first_page and not existing.first_page:
+        existing.first_page = incoming.first_page
+    if incoming.is_retracted:
+        existing.is_retracted = True
+
+
+def _interleave_by_source(papers: list[Paper]) -> list[Paper]:
+    """Round-robin the sources so one broad aggregator cannot fill the page.
+
+    Each source already ranks its own results. There is no honest way to
+    compare relevance scores across unrelated APIs, but taking one result from
+    each source before taking a second from any of them is a fair, predictable
+    compromise. The alternative -- concatenating source by source -- means the
+    first source can hide every new source on page one.
+    """
+    buckets: dict[str, list[Paper]] = {}
+    for paper in papers:
+        buckets.setdefault(paper.source, []).append(paper)
+
+    order = [source for source in FREE_CHAIN if source in buckets]
+    order.extend(source for source in buckets if source not in order)
+
+    out: list[Paper] = []
+    rank = 0
+    while len(out) < len(papers):
+        added = False
+        for source in order:
+            bucket = buckets[source]
+            if rank < len(bucket):
+                out.append(bucket[rank])
+                added = True
+        if not added:
+            break
+        rank += 1
+    return out
+
+
+def _order_papers(papers: list[Paper], sort: str) -> list[Paper]:
+    """Apply the requested order across all sources, not inside each one."""
+    if sort == "citations":
+        # Known citation counts first, highest first. Null is not zero.
+        return sorted(
+            papers,
+            key=lambda paper: (
+                paper.cited_by_count is not None,
+                paper.cited_by_count or 0,
+            ),
+            reverse=True,
+        )
+    if sort == "recent":
+        return sorted(
+            papers,
+            key=lambda paper: (
+                paper.year is not None,
+                paper.year or 0,
+                paper.publication_date or "",
+            ),
+            reverse=True,
+        )
+    return _interleave_by_source(papers)
+
 
 # Optional contact address for the polite pools. Not a key, not an account.
 CONTACT = os.getenv("CONTACT_EMAIL") or None
@@ -176,6 +279,26 @@ async def doaj_error_handler(_: Request, exc: doaj_mod.DoajError) -> JSONRespons
     )
 
 
+@app.exception_handler(openreview_mod.OpenReviewError)
+async def openreview_error_handler(
+    _: Request, exc: openreview_mod.OpenReviewError
+) -> JSONResponse:
+    status = exc.status if exc.status < 500 else 502
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"kind": exc.kind, "message": exc.message, "detail": None}},
+    )
+
+
+@app.exception_handler(inspire_mod.InspireError)
+async def inspire_error_handler(_: Request, exc: inspire_mod.InspireError) -> JSONResponse:
+    status = exc.status if exc.status < 500 else 502
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"kind": exc.kind, "message": exc.message, "detail": None}},
+    )
+
+
 def _papers_from_payload(raw: list[dict]) -> list[Paper]:
     out: list[Paper] = []
     for item in raw:
@@ -186,7 +309,9 @@ def _papers_from_payload(raw: list[dict]) -> list[Paper]:
     return out
 
 
-async def _enrich_papers(papers: list[Paper]) -> tuple[int, int]:
+async def _enrich_papers(
+    papers: list[Paper], limit: int | None = None
+) -> tuple[int, int]:
     """Fill gaps from sources that lack them. Returns (citations_added, retractions_found).
 
     Never fails a search, and never dominates its response time. Semantic Scholar
@@ -194,19 +319,29 @@ async def _enrich_papers(papers: list[Paper]) -> tuple[int, int]:
     70 seconds. It is capped twice: a global deadline here, and a per-request
     timeout inside the client.
 
+    `limit` matters. A seven-source merge can produce ~175 rows; trying to
+    enrich all of them under a six-second deadline meant the DOI batch timed out
+    and even visible papers were left with no count. The caller passes a small
+    multiple of per_page, in interleaved order, so the rows the user will see
+    are enriched first.
+
     Every addition is gap-filling only: a real citation count is never overwritten.
     """
+    candidates = _interleave_by_source(papers)
+    if limit is not None:
+        candidates = candidates[:max(1, limit)]
+
     citations_added = 0
     retractions_found = 0
 
     try:
         # 1. Crossref, for any paper with a DOI. Cheap and reliable.
-        dois = [p.doi for p in papers if p.doi]
+        dois = [p.doi for p in candidates if p.doi]
         if dois:
             records = await asyncio.wait_for(
                 crossref_mod.fetch_citations_and_venues(dois, CONTACT), timeout=6.0
             )
-            for paper in papers:
+            for paper in candidates:
                 if not paper.doi:
                     continue
                 key = paper.doi.strip().lower()
@@ -232,11 +367,44 @@ async def _enrich_papers(papers: list[Paper]) -> tuple[int, int]:
     except (asyncio.TimeoutError, Exception):
         pass  # enrichment is optional, never fatal
 
-    # 2. Semantic Scholar by arXiv ID. Most arXiv preprints have no DOI, so
+    # 2. Crossref by exact title, for records with no DOI (OpenReview, some
+    #    arXiv) or a DOI Crossref did not return. This is keyless and finds the
+    #    published version, which is often where the citation count lives.
+    #
+    #    Interleave first so one source cannot consume the whole fallback budget.
+    try:
+        missing_titles = [
+            paper for paper in candidates
+            if paper.cited_by_count is None and paper.title
+        ][:8]
+        if missing_titles:
+            title_records = await asyncio.wait_for(
+                crossref_mod.fetch_citations_by_title(
+                    [paper.title for paper in missing_titles], CONTACT
+                ),
+                timeout=5.0,
+            )
+            for paper in missing_titles:
+                record = title_records.get(crossref_mod.title_key(paper.title))
+                if not record:
+                    continue
+                before_count = paper.cited_by_count
+                was_retracted = paper.is_retracted
+                crossref_mod.apply_to_paper(paper, record)
+                if before_count is None and paper.cited_by_count is not None:
+                    citations_added += 1
+                if not was_retracted and paper.is_retracted:
+                    retractions_found += 1
+    except (asyncio.TimeoutError, Exception):
+        pass  # enrichment is optional, never fatal
+
+    # 3. Semantic Scholar by arXiv ID. Many arXiv preprints have no DOI, so
     #    Crossref cannot help them. This is what puts a citation count on them.
+    #    Interleave so a merged OpenAIRE row with an arXiv ID is not skipped.
     try:
         citations_added += await asyncio.wait_for(
-            enrich_arxiv_papers(papers), timeout=ENRICH_DEADLINE
+            enrich_arxiv_papers(candidates),
+            timeout=ENRICH_DEADLINE,
         )
     except Exception:
         pass  # a partial or missing enrichment is fine; the data is optional
@@ -253,16 +421,15 @@ async def health() -> dict:
         "cost": "none — every source is keyless and unmetered",
         "cache": cache_stats,
         "sources": [
-            {"id": "openaire", "name": "OpenAIRE", "position": 1, "pdfs": "mostly",
-             "note": "Broadest. Aggregates arXiv, Zenodo, HAL and institutional repositories"},
-            {"id": "hal", "name": "HAL", "position": 2, "pdfs": "yes",
-             "note": "Direct author-deposited PDFs. Strong for CS and ML"},
-            {"id": "arxiv", "name": "arXiv", "position": 3, "pdfs": "yes",
-             "note": "Free PDFs for every paper. Rate limited to 1 request / 3 s"},
-            {"id": "epmc", "name": "Europe PMC", "position": 4, "pdfs": "yes",
-             "note": "Life sciences and biomedical. Native citation counts"},
-            {"id": "doaj", "name": "DOAJ", "position": 5, "pdfs": "yes",
-             "note": "Open-access journals only, so free full text is guaranteed"},
+            {
+                "id": spec.id,
+                "name": spec.name,
+                "position": position,
+                "pdfs": spec.pdfs,
+                "note": spec.note,
+                "metered": spec.metered,
+            }
+            for position, spec in enumerate(SOURCE_SPECS, start=1)
         ],
         "helpers": [
             {"name": "Crossref", "note": "Fills citation counts from DOIs"},
@@ -290,8 +457,11 @@ async def search(
     pdf_only: bool = Query(False, description="Only papers with a directly downloadable PDF"),
     work_type: str = Query("any", pattern="^(any|published|journal)$",
                            description="any | published (excludes preprints) | journal articles only"),
-    source: str = Query("all", pattern="^(all|openaire|hal|arxiv|epmc|doaj)$",
-                        description="all walks the chain; the rest pin one source."),
+    source: str = Query(
+        "all",
+        pattern="^(all|openaire|openreview|hal|arxiv|inspire|epmc|doaj)$",
+        description="all walks the chain; the rest pin one source.",
+    ),
 ) -> SearchResponse:
     if min_year and max_year and min_year > max_year:
         raise HTTPException(status_code=400, detail="min_year cannot exceed max_year")
@@ -310,6 +480,10 @@ async def search(
         "pdf_only": pdf_only,
         "work_type": work_type,
         "source": source,
+        # Changing the source registry or cross-source ordering must invalidate
+        # old merged responses, otherwise a cached page can outlive the code.
+        "sources": FREE_CHAIN,
+        "ordering": "source-interleave-v1",
     }
     search_cache_key = cache.make_key("api:search", search_params)
     cached_search = cache.get(search_cache_key)
@@ -372,26 +546,46 @@ async def search(
         )
         return _filter_generic(found), found_total
 
+    async def query_openreview() -> tuple[list[Paper], int | None]:
+        found, found_total = await openreview_mod.search_openreview(
+            topic.strip(), per_page=per_page, page=page, sort=sort
+        )
+        return _filter_generic(found), found_total
+
+    async def query_inspire() -> tuple[list[Paper], int | None]:
+        found, found_total = await inspire_mod.search_inspire(
+            topic.strip(), per_page=per_page, page=page, sort=sort
+        )
+        if oa_only:
+            found = [p for p in found if p.is_oa is not False]
+        return _filter_generic(found), found_total
+
     runners = {
         "openaire": query_openaire,
+        "openreview": query_openreview,
         "hal": query_hal,
         "arxiv": query_arxiv,
+        "inspire": query_inspire,
         "epmc": query_epmc,
         "doaj": query_doaj,
     }
     error_types = (
         openaire_mod.OpenaireError,
+        openreview_mod.OpenReviewError,
         hal_mod.HalError,
         arxiv_mod.ArxivError,
+        inspire_mod.InspireError,
         epmc_mod.EpmcError,
         doaj_mod.DoajError,
     )
     cache_flags = {
         "openaire": lambda: openaire_mod.last_served_from_cache,
+        "openreview": lambda: openreview_mod.last_served_from_cache,
         "hal": lambda: hal_mod.last_served_from_cache,
         "epmc": lambda: epmc_mod.last_served_from_cache,
         "doaj": lambda: doaj_mod.last_served_from_cache,
         "arxiv": lambda: arxiv_mod.last_served_from_cache,
+        "inspire": lambda: inspire_mod.last_served_from_cache,
     }
 
     plan = [source] if source in runners else list(FREE_CHAIN)
@@ -452,7 +646,7 @@ async def search(
                 # on a field an upstream quietly renamed, an IndexError in a
                 # parser -- escapes run(), escapes asyncio.gather, and surfaces
                 # as an opaque HTTP 500 that sinks the whole search. One flaky
-                # field name at one upstream took down all five sources at once.
+                # field name at one upstream took down every source at once.
                 #
                 # The failure is still reported, in meta.fallback_reason, so this
                 # degrades instead of hiding: the user sees which source failed
@@ -476,17 +670,13 @@ async def search(
             for paper in found:
                 keys = _identity_keys(paper)
                 if keys & seen:
-                    # Same paper from another source. Keep the copy that already
-                    # has a PDF, since that is what the user came for.
+                    # Same paper from another source. Keep the first record
+                    # (its provenance and title), but fill missing fields from
+                    # the duplicate so a PDF or venue from one source is not
+                    # lost because another source answered first.
                     for existing in merged:
                         if _identity_keys(existing) & keys:
-                            if paper.pdf_url and not existing.pdf_url:
-                                existing.pdf_url = paper.pdf_url
-                            if paper.cited_by_count is not None and existing.cited_by_count is None:
-                                existing.cited_by_count = paper.cited_by_count
-                            if paper.arxiv_id and not existing.arxiv_id:
-                                existing.arxiv_id = paper.arxiv_id
-                                existing.ar5iv_url = paper.ar5iv_url
+                            _merge_duplicate(existing, paper)
                             break
                     continue
                 seen |= keys
@@ -509,6 +699,10 @@ async def search(
     # Applied after enrichment, so a PDF found by Semantic Scholar counts.
     if pdf_only:
         papers = [p for p in papers if p.pdf_url]
+
+    # Order across sources before slicing. Without this, the first source in the
+    # chain fills the page and the new sources are invisible in all-source mode.
+    papers = _order_papers(papers, sort)
 
     # Enforce per_page so the response strictly respects the requested page size
     papers = papers[:per_page]

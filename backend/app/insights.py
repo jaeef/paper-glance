@@ -3,7 +3,7 @@
 This is the "at a glance" layer, and it is the part the original blueprint did
 not have at all. A grid of cards is not a picture of a literature; this is.
 
-Everything here is derived from metadata the five free sources already return.
+Everything here is derived from metadata the seven free sources already return.
 No PDFs are downloaded, no text is scraped, and nothing is inferred beyond
 arithmetic.
 """

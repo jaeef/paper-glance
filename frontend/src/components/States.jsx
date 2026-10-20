@@ -80,11 +80,14 @@ export function HelpPanel({ onClose, health }) {
               Sources & Data
             </h3>
             <div className="flex flex-wrap gap-1.5 mb-2.5">
-              <span className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium">arXiv</span>
-              <span className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium">OpenAIRE</span>
-              <span className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium">HAL</span>
-              <span className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium">Europe PMC</span>
-              <span className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium">DOAJ</span>
+              {sources.map((source) => (
+                <span
+                  key={source.id}
+                  className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium"
+                >
+                  {source.name}
+                </span>
+              ))}
             </div>
             <p className="text-ink-3 leading-relaxed">
               Enriched with Crossref citations, Semantic Scholar metadata, and direct PDF downloads.

@@ -136,11 +136,11 @@ const required = [
   ['heading', /Paper Glance/i],
   ['search input', /<input[^>]*id="topic"/],
   // The hint names every source, so a first-time visitor can see the scope.
-  ['search hint', /placeholder="Search papers across arXiv, HAL, OpenAIRE, Europe PMC, DOAJ/i],
+  ['search hint', /placeholder="Search papers across 7 free sources/i],
   ['search button', />\s*Search\s*</],
   ['value proposition', /see at a glance which\s+fields they belong to/i],
   ['empty-state guidance', /Type a topic above and press Search/i],
-  ['empty-state heading', /Search across arXiv, OpenAIRE, HAL, Europe PMC/i],
+  ['empty-state heading', /Search across seven free sources/i],
 ]
 const missing = required.filter(([, re]) => !re.test(inner)).map(([name]) => name)
 if (missing.length) {

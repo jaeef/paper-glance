@@ -5,7 +5,9 @@ arXiv preprints carry no DOI, so Crossref has nothing to look up. That left the
 glance strip with uniformly-sized dots and nothing to rank on.
 
 Semantic Scholar indexes arXiv papers directly and will look one up by arXiv ID.
-That single capability is why this module exists.
+That single capability is why this module exists. It is applied to any row
+carrying an arXiv ID, not only rows discovered from the arXiv source: OpenAIRE,
+HAL and INSPIRE records often carry the same identifier.
 
 Constraints, measured:
   * The `/paper/search` endpoint is a shared pool and returns 429 almost always
@@ -167,7 +169,10 @@ async def enrich_arxiv_papers(papers: list) -> int:
     Capped at MAX_PAPERS_PER_SEARCH. The most-cited-looking papers go first by
     list order, which is the source's own relevance ranking.
     """
-    targets = [p for p in papers if p.source == "arxiv" and p.arxiv_id]
+    targets = [
+        paper for paper in papers
+        if paper.arxiv_id and paper.cited_by_count is None
+    ]
     targets = targets[:MAX_PAPERS_PER_SEARCH]
     if not targets:
         return 0

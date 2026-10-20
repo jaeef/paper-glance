@@ -107,7 +107,9 @@ class Paper(BaseModel):
     first_page: str | None = None
 
     # Which upstream produced this record. Never inferred.
-    source: Literal["openaire", "hal", "arxiv", "epmc", "doaj"] = "openaire"
+    source: Literal[
+        "openaire", "openreview", "hal", "arxiv", "inspire", "epmc", "doaj"
+    ] = "openaire"
     arxiv_id: str | None = None
     arxiv_comment: str | None = None
     # ar5iv renders arXiv papers as free HTML. No download, no key, no cost.

@@ -47,7 +47,10 @@ def main():
         check("status ok", body.get("status") == "ok")
         check("cost is declared free", "none" in body.get("cost", "").lower())
         check("storage wired", "sets" in body.get("storage", {}))
-        check("five keyless sources", len(body.get("sources", [])) == 5)
+        check("seven keyless sources", len(body.get("sources", [])) == 7)
+        source_ids = {s.get("id") for s in body.get("sources", [])}
+        check("openreview present", "openreview" in source_ids, str(source_ids))
+        check("inspire present", "inspire" in source_ids, str(source_ids))
         check("no metered source", all(not s.get("metered", False) for s in body["sources"]))
         check("openalex absent", "openalex" not in json.dumps(body).lower())
 

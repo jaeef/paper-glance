@@ -6,9 +6,9 @@
 
 Search academic papers you can read for free, then see at a glance which fields they belong to and when they appeared.
 
-No account. No API key. No cost. Five free sources queried at once.
+No account. No API key. No cost. Seven free sources queried at once.
 
-![5 keyless sources](https://img.shields.io/badge/sources-5_keyless-34d399) ![83 backend tests passing](https://img.shields.io/badge/backend%20tests-83%20passing-818cf8)
+![7 keyless sources](https://img.shields.io/badge/sources-7_keyless-34d399) ![96 backend tests passing](https://img.shields.io/badge/backend%20tests-96%20passing-818cf8)
 
 ## Contents
 
@@ -73,7 +73,7 @@ All runtime state, including saved sets and the response cache, lives under `bac
 
 ## Features
 
-- **Find** — topic search across five sources at once. Year range, paper type, sort, 10-100 results per page. One toggle for papers with a downloadable PDF.
+- **Find** — topic search across seven sources at once. Year range, paper type, sort, 10-100 results per page. One toggle for papers with a downloadable PDF.
 - **Glance** — cluster timeline chart: one row per research field, x-axis is publication year, dot size is citation count.
 - **Triage** — sortable table or card view: title, authors, abstract, venue, year, citations.
 - **Keep** — save result sets from the header drawer, reopen them, export BibTeX, RIS, CSV, or Markdown.
@@ -82,15 +82,17 @@ All runtime state, including saved sets and the response cache, lives under `bac
 
 ## Sources
 
-All five are free, keyless, and unmetered. Queried in parallel and merged.
+All seven are free, keyless, and unmetered. Queried in parallel and merged.
 
 | # | Source | Direct PDFs | Good for |
 | --- | --- | --- | --- |
 | 1 | OpenAIRE | mostly | Broadest aggregator |
-| 2 | HAL | yes | Author-deposited PDFs; CS/ML, European research |
-| 3 | arXiv | yes | Preprints; every paper has a free PDF |
-| 4 | Europe PMC | yes | Life sciences and biomedical ML; native citation counts |
-| 5 | DOAJ | yes | Open-access journals only |
+| 2 | OpenReview | yes | ML conference and workshop papers; ICLR, NeurIPS, ICML |
+| 3 | HAL | yes | Author-deposited PDFs; CS/ML, European research |
+| 4 | arXiv | yes | Preprints; every paper has a free PDF |
+| 5 | INSPIRE-HEP | yes | Physics and astronomy; native citation counts and arXiv PDFs |
+| 6 | Europe PMC | yes | Life sciences and biomedical ML; native citation counts |
+| 7 | DOAJ | yes | Open-access journals only |
 
 Enrichment: Crossref fills citation counts from DOIs; Semantic Scholar fills counts for arXiv papers by arXiv ID; ar5iv provides free HTML for arXiv papers.
 
@@ -142,9 +144,9 @@ It starts its own uvicorn and Vite on ports 8811/8812, then shuts them down.
 | Layer | What it proves | Cost |
 | --- | --- | --- |
 | encodings | No UTF-8 BOMs | instant |
-| pytest | 83 unit and regression tests, offline | ~6s |
+| pytest | 96 unit and regression tests, offline | ~6s |
 | build | Production bundle compiles | ~10s |
-| live API | 57 end-to-end checks plus one real upstream search | ~15s |
+| live API | 59 end-to-end checks plus one real upstream search | ~15s |
 | browser | Headless Chrome mount and click-through | ~40s |
 
 ```bash
@@ -176,7 +178,7 @@ npm run verify
 | "citation data for 0/8 only" | arXiv preprints have no DOI, so no count can be looked up |
 | Few results | Pin a source under Filters, or clear "Only papers with a downloadable PDF" |
 | No direct PDF button | DOAJ returns publisher HTML links; still free |
-| Search takes ~20s | First search runs all five sources plus enrichment; repeats are under a second |
+| Search takes ~20-30s | First search runs all seven sources plus enrichment; repeats are under a second |
 | `Cannot reach the backend` | Start uvicorn from `backend/` |
 | `Unknown config option: asyncio_mode` | `pip install pytest-asyncio` |
 
