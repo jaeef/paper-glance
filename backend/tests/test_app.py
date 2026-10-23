@@ -206,11 +206,14 @@ from app.main import FREE_CHAIN
 def isolated_storage(tmp_path, monkeypatch):
     """Keep every test out of the real cache and the user's saved sets."""
     from app import cache, store
+    from app import main as main_mod
 
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
     # (the OpenAlex budget ledger was removed along with OpenAlex)
     monkeypatch.setattr(store, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(store, "SETS_FILE", tmp_path / "data" / "sets.json")
+    # Prefetch is tested directly; do not let API tests fan out a second page.
+    monkeypatch.setattr(main_mod, "PREFETCH_ENABLED", False)
     yield
 
 
@@ -1337,6 +1340,64 @@ def test_search_rejects_a_short_topic():
     assert response.status_code == 422
 
 
+async def test_concurrent_page_requests_share_one_search():
+    """A click that races the prefetch must not fan out to seven sources twice."""
+    from app import main as main_mod
+
+    calls = 0
+    sentinel = object()
+
+    async def factory():
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.01)
+        return sentinel
+
+    results = await asyncio.gather(
+        main_mod._run_shared_search("test:shared-search", factory),
+        main_mod._run_shared_search("test:shared-search", factory),
+    )
+    assert results == [sentinel, sentinel]
+    assert calls == 1
+
+
+async def test_prefetch_fetches_exactly_the_next_page(monkeypatch):
+    from app import main as main_mod
+    from app.models import SearchMeta, SearchResponse
+
+    monkeypatch.setattr(main_mod, "PREFETCH_ENABLED", True)
+    calls: list[int] = []
+
+    async def fake_impl(**kwargs):
+        calls.append(kwargs["page"])
+        return SearchResponse(
+            papers=[],
+            meta=SearchMeta(
+                topic="x", returned=0, page=kwargs["page"],
+                per_page=kwargs["per_page"], sort=kwargs["sort"],
+            ),
+        )
+
+    monkeypatch.setattr(main_mod, "_search_page_impl", fake_impl)
+    response = SearchResponse(
+        papers=[_paper("first")],
+        meta=SearchMeta(
+            topic="x", total_available=100, returned=1,
+            page=1, per_page=1, sort="relevance",
+        ),
+    )
+
+    main_mod._schedule_prefetch(
+        response=response, topic="x", min_year=None, max_year=None,
+        sort="relevance", per_page=1, page=1, oa_only=True,
+        pdf_only=False, work_type="any", source="all",
+    )
+    tasks = list(main_mod._prefetch_tasks)
+    assert tasks, "a next page should have been scheduled"
+    await asyncio.gather(*tasks)
+    assert calls == [2], "only page 2, never a deep chain"
+
+
 def test_the_chain_has_no_metered_member():
     from app.main import FREE_CHAIN
 
@@ -1583,6 +1644,124 @@ def test_a_doi_record_matches_a_doi_less_one_by_title():
     with_doi = _paper("A", doi="10.1/x", title="Shared Title Here")
     without_doi = _paper("B", title="Shared title here")
     assert _identity_keys(with_doi) & _identity_keys(without_doi)
+
+
+def test_same_title_is_not_enough_when_records_disagree():
+    """A blog post and a paper can share a title without being the same work."""
+    from app.main import _can_merge
+
+    legal_blog = _paper(
+        "blog",
+        title="Attention Is All You Need",
+        year=2023,
+        doi="10.17176/20230414-190229-0",
+        authors=[{"name": "Krönke, Christoph"}],
+    )
+    canonical = _paper(
+        "paper",
+        title="Attention Is All You Need",
+        year=2017,
+        arxiv_id="1706.03762",
+        authors=[
+            {"name": "Vaswani, Ashish"},
+            {"name": "Shazeer, Noam"},
+        ],
+    )
+    assert not _can_merge(legal_blog, canonical)
+    assert not _can_merge(canonical, legal_blog)
+
+
+def test_conflicting_dois_are_never_merged():
+    from app.main import _can_merge
+
+    a = _paper("a", title="Same Title", doi="10.1/a", year=2020)
+    b = _paper("b", title="Same Title", doi="10.1/b", year=2020)
+    assert not _can_merge(a, b)
+
+
+def test_a_doi_less_preprint_still_merges_with_its_published_copy():
+    from app.main import _can_merge
+
+    preprint = _paper(
+        "preprint", title="Shared Title", year=2019,
+        authors=[{"name": "Ada Lovelace"}],
+    )
+    published = _paper(
+        "published", title="Shared title", year=2020, doi="10.1/published",
+        authors=[{"name": "Lovelace, Ada"}],
+    )
+    assert _can_merge(preprint, published)
+
+
+def test_exact_title_matches_beat_source_interleaving():
+    """INSPIRE's fifth-ranked hit must not be buried by source round-robin."""
+    from app.main import _order_papers
+
+    papers = [
+        _paper("open1", source="openaire", title="Broad hit"),
+        _paper("open2", source="openaire", title="Attention Is All You Need",
+               year=2023, doi="10.17176/20230414-190229-0"),
+        *[
+            _paper(f"insp{i}", source="inspire", title=f"Other attention hit {i}")
+            for i in range(1, 5)
+        ],
+        _paper(
+            "canonical", source="inspire", title="Attention Is All You Need",
+            year=2017, arxiv_id="1706.03762", cited_by_count=662,
+            authors=[
+                {"name": "Vaswani, Ashish"},
+                {"name": "Shazeer, Noam"},
+            ],
+        ),
+    ]
+
+    ordered = _order_papers(papers, "relevance", "Attention Is All You Need")
+    assert [p.id for p in ordered[:2]] == ["rec:canonical", "rec:open2"]
+
+
+def test_false_title_merge_keeps_both_papers(monkeypatch):
+    """The real Google Brain record survives an unrelated same-title record."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.models import Paper
+
+    async def openaire(topic, **kw):
+        return ([Paper(
+            id="openaire:blog", source="openaire",
+            title="Attention Is All You Need", year=2023,
+            doi="10.17176/20230414-190229-0",
+            authors=[{"name": "Krönke, Christoph"}],
+        )], 1)
+
+    async def inspire(topic, **kw):
+        return ([Paper(
+            id="inspire:paper", source="inspire",
+            title="Attention Is All You Need", year=2017,
+            arxiv_id="1706.03762", cited_by_count=662,
+            citation_source="INSPIRE-HEP",
+            authors=[
+                {"name": "Vaswani, Ashish"},
+                {"name": "Shazeer, Noam"},
+            ],
+        )], 1)
+
+    _mock_sources(monkeypatch, openaire=openaire, inspire=inspire)
+
+    with TestClient(app) as client:
+        body = client.get(
+            "/api/search",
+            params={"topic": "Attention Is All You Need"},
+        ).json()
+
+    assert len(body["papers"]) == 2
+    first = body["papers"][0]
+    assert first["id"] == "inspire:paper"
+    assert first["arxiv_id"] == "1706.03762"
+    assert first["cited_by_count"] == 662
+    blog = next(p for p in body["papers"] if p["id"] == "openaire:blog")
+    assert blog["arxiv_id"] is None
+    assert blog["cited_by_count"] is None
 
 
 def test_relevance_order_interleaves_sources():

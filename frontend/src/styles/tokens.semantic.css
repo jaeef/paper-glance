@@ -1,64 +1,53 @@
 /* ==========================================================================
-   Paper Glance — SEMANTIC tokens
+   Paper Glance — SEMANTIC tokens (shadcn palette)
 
-   Layer 2 of 3. Roles, not raw values. Every rule in tokens.components.css
-   reads this layer and never a primitive, so retheming means editing one
-   block per theme.
-
-   Colour budget is deliberately three hues plus neutrals:
-     - one accent, for interaction
-     - three signal hues (ok / warn / danger) for data state
-     - the Okabe-Ito cluster ramp, used ONLY inside the glance strip
-
-   Chrome is achromatic. Colour is spent on data, never on furniture.
+   Roles referencing the primitive shadcn variables. One block: the variables
+   themselves switch between light and dark via .dark, so no theme split is
+   needed here.
    ========================================================================== */
 
-:root,
-:root[data-theme='dark'] {
-  color-scheme: dark;
+:root {
+  color-scheme: light;
 
   /* ---------- Surfaces ---------- */
-  --canvas: var(--p-neutral-950);
-  --surface: var(--p-neutral-900);
-  --surface-raised: var(--p-neutral-850);
-  --surface-hover: var(--p-neutral-800);
-  --surface-active: var(--p-neutral-700);
-  --surface-inset: #080b12;
+  --canvas: var(--background);
+  --surface: var(--card);
+  --surface-raised: var(--secondary);
+  --surface-hover: var(--accent);
+  --surface-active: var(--accent);
+  --surface-inset: var(--muted);
 
   /* ---------- Rules ---------- */
-  --rule: rgb(255 255 255 / 0.09);
-  --rule-strong: rgb(255 255 255 / 0.18);
-  --rule-hover: rgb(255 255 255 / 0.24);
+  --rule: var(--border);
+  --rule-strong: var(--border);
+  --rule-hover: var(--muted-foreground);
 
   /* ---------- Ink ---------- */
-  --ink: var(--p-neutral-50);
-  --ink-2: var(--p-neutral-200);
-  --ink-3: var(--p-neutral-300);
-  --ink-inverse: var(--p-neutral-950);
+  --ink: var(--foreground);
+  --ink-2: color-mix(in srgb, var(--foreground) 72%, var(--muted-foreground));
+  --ink-3: var(--muted-foreground);
+  --ink-inverse: var(--primary-foreground);
 
-  /* ---------- Accent ---------- */
-  --accent: var(--p-accent-500);
-  --accent-hover: var(--p-accent-400);
-  --accent-ink: var(--p-accent-300);
-  --accent-wash: rgb(47 111 235 / 0.14);
-  --focus-ring: var(--p-accent-400);
+  /* ---------- Accent (interaction) ---------- */
+  --accent: var(--primary);
+  --accent-hover: var(--primary);
+  --accent-ink: var(--primary);
+  --accent-wash: color-mix(in srgb, var(--primary) 12%, transparent);
+  --focus-ring: var(--ring);
 
   /* ---------- Signals ---------- */
-  --ok-bg: rgb(16 185 129 / 0.13);
-  --ok-border: rgb(16 185 129 / 0.36);
-  --ok-text: #34d399;
+  --ok-bg: color-mix(in srgb, var(--chart-2) 13%, transparent);
+  --ok-border: color-mix(in srgb, var(--chart-2) 36%, transparent);
+  --ok-text: var(--chart-2);
 
-  --warn-bg: rgb(245 158 11 / 0.13);
-  --warn-border: rgb(245 158 11 / 0.4);
-  --warn-text: #fbbf24;
+  --warn-bg: color-mix(in srgb, var(--chart-1) 13%, transparent);
+  --warn-border: color-mix(in srgb, var(--chart-1) 40%, transparent);
+  --warn-text: var(--chart-1);
 
-  --danger-bg: rgb(239 68 68 / 0.13);
-  --danger-border: rgb(239 68 68 / 0.45);
-  --danger-text: #fca5a5;
+  --danger-bg: color-mix(in srgb, var(--destructive) 13%, transparent);
+  --danger-border: color-mix(in srgb, var(--destructive) 45%, transparent);
+  --danger-text: var(--destructive);
 
-  /* Restricted licence is achromatic ON PURPOSE. Green is scarce enough that
-     it should mean exactly one thing: free to read. Absence of green is the
-     signal. */
   --restricted-bg: var(--surface-raised);
   --restricted-border: var(--rule-strong);
   --restricted-text: var(--ink-2);
@@ -76,60 +65,21 @@
   /* ---------- Elevation ---------- */
   --elev-pop: var(--p-shadow-pop);
   --elev-overlay: var(--p-shadow-overlay);
-  --scrim: rgb(4 6 10 / 0.7);
+  --scrim: rgb(0 0 0 / 0.7);
 
-  /* ---------- Density: one token drives row height everywhere ----------
-     --row-h is the row's minimum height; --row-pad-y is the vertical padding
-     that fills it. Both are consumed by the list, so a density change moves
-     one number rather than three class names in three files. */
+  /* ---------- Density ---------- */
   --row-h: 66px;
   --row-pad-y: 10px;
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-
-  --canvas: var(--p-neutral-100);
-  --surface: var(--p-neutral-50);
-  --surface-raised: var(--p-neutral-200);
-  --surface-hover: var(--p-neutral-300);
-  --surface-active: var(--p-neutral-400);
-  --surface-inset: var(--p-neutral-200);
-
-  --rule: rgb(24 24 27 / 0.1);
-  --rule-strong: rgb(24 24 27 / 0.2);
-  --rule-hover: rgb(24 24 27 / 0.3);
-
-  --ink: var(--p-neutral-950);
-  --ink-2: var(--p-neutral-700);
-  --ink-3: var(--p-neutral-600);
-
-  --accent: var(--p-accent-500);
-  --accent-hover: var(--p-accent-600);
-  --accent-ink: var(--p-accent-600);
-  --accent-wash: rgb(47 111 235 / 0.1);
-  --focus-ring: var(--p-accent-500);
-
-  --ok-bg: rgb(16 185 129 / 0.12);
-  --ok-border: rgb(5 150 105 / 0.35);
-  --ok-text: #047857;
-
-  --warn-bg: rgb(245 158 11 / 0.12);
-  --warn-border: rgb(180 83 9 / 0.35);
-  --warn-text: #92400e;
-
-  --danger-bg: rgb(239 68 68 / 0.1);
-  --danger-border: rgb(220 38 38 / 0.35);
-  --danger-text: #b91c1c;
-
-  --elev-pop: 0 8px 24px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.04) inset;
-  --elev-overlay: 0 1px 2px rgb(0 0 0 / 0.05), 0 12px 32px rgb(0 0 0 / 0.12);
-  --scrim: rgb(15 23 42 / 0.32);
+.dark {
+  color-scheme: dark;
+  --ink-2: var(--muted-foreground);
+  --ink-3: var(--muted-foreground);
+  --accent-ink: var(--primary);
 }
 
-/* ---------- Density cycle ----------
-   Three steps, keyboard-cycled. One token, so the table, the tray and any
-   future list stay locked together instead of drifting. */
+/* ---------- Density cycle ---------- */
 :root[data-density='compact'] {
   --row-h: 46px;
   --row-pad-y: 8px;
@@ -140,8 +90,7 @@
   --row-pad-y: 14px;
 }
 
-/* ---------- Reduced motion ----------
-   Not a fallback: a second supported mode carrying the same information. */
+/* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --p-dur-micro: 0.01ms;

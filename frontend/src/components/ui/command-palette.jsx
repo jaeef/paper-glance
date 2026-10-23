@@ -88,15 +88,16 @@ export function CommandPalette({
         >
           <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
 
-          <div className="flex items-center gap-2 px-3 rule-b">
-            <Search size={15} className="shrink-0 text-ink-3" aria-hidden="true" />
-            <Command.Input
-              placeholder="Search papers, sets and actions…"
-              className="flex-1 h-11 bg-transparent border-0 outline-none text-md text-ink placeholder:text-ink-3"
-            />
-          </div>
+          <Command className="flex flex-col">
+            <div className="flex items-center gap-2 px-3 rule-b">
+              <Search size={15} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <Command.Input
+                placeholder="Search papers, sets and actions…"
+                className="flex-1 h-11 bg-transparent border-0 outline-none text-md text-ink placeholder:text-ink-3"
+              />
+            </div>
 
-          <Command.List className="max-h-[52vh] overflow-y-auto py-1.5">
+            <Command.List className="max-h-[52vh] overflow-y-auto py-1.5">
             <Command.Empty className="py-4 text-center text-sm text-ink-3">
               Nothing matches.
             </Command.Empty>
@@ -164,6 +165,7 @@ export function CommandPalette({
               </Command.Group>
             )}
           </Command.List>
+          </Command>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

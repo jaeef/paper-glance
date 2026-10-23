@@ -8,7 +8,7 @@
  * Five layers, in ascending cost:
  *
  *   1. encodings      UTF-8 BOM scan (a BOM silently breaks vite build)
- *   2. pytest         100 unit + regression tests, offline, free, ~6s
+ *   2. pytest         102 unit + regression tests, offline, free, ~6s
  *   3. build          production bundle compiles and code-splits
  *   4. live API       59 end-to-end checks against a real uvicorn
  *   5. browser        headless Chrome: mount smoke + real click-through
@@ -303,7 +303,7 @@ async function layerLiveApi(built) {
 
   startProcess('uvicorn', BACKEND, 'python', [
     '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(API_PORT), '--log-level', 'warning',
-  ])
+  ], { PAPER_GLANCE_PREFETCH: '0' })
 
   if (!(await waitForHttp(`${API}/api/health`, 45000))) {
     return skip('live API', 'uvicorn did not answer within 45s')
@@ -382,7 +382,7 @@ async function layerBrowser(built) {
 
   startProcess('uvicorn', BACKEND, 'python', [
     '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(API_PORT), '--log-level', 'warning',
-  ])
+  ], { PAPER_GLANCE_PREFETCH: '0' })
   if (!(await waitForHttp(`${API}/api/health`, 45000))) {
     stopAll()
     return skip('browser tests', 'uvicorn did not start')

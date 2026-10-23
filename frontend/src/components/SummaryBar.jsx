@@ -29,7 +29,7 @@ export default function SummaryBar({ glance, meta }) {
 
   return (
     <div
-      className="flex flex-wrap items-center gap-2 mb-2 px-3 py-1.5 text-xs text-ink-2 bg-surface/80 backdrop-blur-xs border border-rule rounded-lg shadow-xs"
+      className="flex flex-wrap items-center gap-2 mb-1.5 px-3 py-1 text-xs text-ink-2 bg-surface/80 backdrop-blur-xs border border-rule rounded-lg shadow-xs"
       role="group"
       aria-label="Result summary"
     >
@@ -56,7 +56,7 @@ export default function SummaryBar({ glance, meta }) {
 
       {meta?.served_from_cache && (
         <Badge tone="cyan" className="ml-auto font-normal">
-          ⚡ cached (0ms)
+          Cached
         </Badge>
       )}
     </div>

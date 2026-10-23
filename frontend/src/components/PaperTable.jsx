@@ -98,10 +98,10 @@ export default function PaperTable({ papers, selectedId, onSelect, index, densit
   return (
     <div
       ref={scrollRef}
-      className="relative border border-indigo-200/90 dark:border-indigo-900/60 rounded-xl bg-[#f8faff] dark:bg-slate-900/90 shadow-sm overflow-auto max-h-[72vh]"
+      className="relative border border-border rounded-xl bg-surface dark:bg-surface shadow-sm overflow-auto max-h-[72vh]"
     >
       <div
-        className={`${GRID} sticky top-0 z-10 gap-3 px-3 py-2 bg-indigo-50/90 dark:bg-slate-800/95 border-b border-indigo-100 dark:border-slate-700/80 text-[11px] font-semibold uppercase tracking-wider text-indigo-900/80 dark:text-slate-200 backdrop-blur-xs`}
+        className={`${GRID} sticky top-0 z-10 gap-3 px-3 py-2 bg-primary/5 dark:bg-muted/80 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-ink dark:text-ink-2 backdrop-blur-xs`}
         role="row"
       >
         <span aria-hidden="true">#</span>
@@ -159,12 +159,12 @@ export default function PaperTable({ papers, selectedId, onSelect, index, densit
                   onSelect(paper)
                 }
               }}
-              className={`${GRID} px-3 py-2 items-start border-b border-indigo-100/70 dark:border-slate-800 cursor-pointer transition-all duration-150 ${
+              className={`${GRID} px-3 py-2 items-start border-b border-border/70 dark:border-border cursor-pointer transition-all duration-150 ${
                 selected
-                  ? 'bg-indigo-100/80 dark:bg-indigo-950/70 border-l-[3px] border-l-indigo-600 dark:border-l-indigo-400 shadow-xs'
+                  ? 'bg-primary/10 dark:bg-primary/10 border-l-[3px] border-l-primary dark:border-l-primary shadow-xs'
                   : virtualRow.index % 2 === 0
-                    ? 'bg-white/95 dark:bg-slate-900/90 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 border-l-[3px] border-l-transparent'
-                    : 'bg-indigo-50/20 dark:bg-slate-800/30 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 border-l-[3px] border-l-transparent'
+                    ? 'bg-surface dark:bg-surface hover:bg-primary/5 dark:hover:bg-primary/5 border-l-[3px] border-l-transparent'
+                    : 'bg-primary/5 dark:bg-muted/30 hover:bg-primary/5 dark:hover:bg-primary/5 border-l-[3px] border-l-transparent'
               }`}
               style={{
                 position: 'absolute',
@@ -231,7 +231,7 @@ export default function PaperTable({ papers, selectedId, onSelect, index, densit
                   )}
                   {doi && (
                     <a
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium text-indigo-700 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium text-primary dark:text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 transition-colors"
                       href={`https://doi.org/${doi}`}
                       target="_blank"
                       rel="noopener noreferrer"

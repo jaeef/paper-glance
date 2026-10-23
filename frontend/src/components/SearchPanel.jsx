@@ -46,6 +46,44 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
   const localRef = useRef(null)
   const topicRef = externalRef || localRef
   const [open, setOpen] = useState(false)
+  const [recent, setRecent] = useState([])
+
+  useEffect(() => {
+    try {
+      setRecent(JSON.parse(window.localStorage.getItem('pg-recent-searches') || '[]'))
+    } catch {
+      setRecent([])
+    }
+  }, [])
+
+  const remember = (topic) => {
+    const value = (topic || '').trim()
+    if (!value) return
+    setRecent((prev) => {
+      const next = [value, ...prev.filter((item) => item !== value)].slice(0, 8)
+      try {
+        window.localStorage.setItem('pg-recent-searches', JSON.stringify(next))
+      } catch {
+        /* private mode / quota */
+      }
+      return next
+    })
+  }
+
+  const clearRecent = () => {
+    setRecent([])
+    try {
+      window.localStorage.removeItem('pg-recent-searches')
+    } catch {
+      /* private mode / quota */
+    }
+  }
+
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    remember(draft.topic)
+    onSubmit()
+  }
 
   useEffect(() => {
     function onKey(e) {
@@ -74,10 +112,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
     <section className="mb-2">
       <form
         className="flex gap-2 flex-wrap items-center"
-        onSubmit={(e) => {
-          e.preventDefault()
-          onSubmit()
-        }}
+        onSubmit={handleSubmit}
       >
         <label htmlFor="topic" className="sr-only">
           Search topic
@@ -242,6 +277,33 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
           </motion.div>
         )}
       </AnimatePresence>
+
+      {recent.length > 0 && !draft.topic.trim() && (
+        <div className="flex items-center gap-1.5 flex-wrap mt-2 text-xs text-ink-3">
+          <span className="select-none">Recent:</span>
+          {recent.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => {
+                onChange({ ...draft, topic: item })
+                topicRef.current?.focus()
+              }}
+              className="px-2 py-0.5 rounded-full border border-rule bg-surface hover:bg-surface-raised text-ink-2 transition-colors"
+            >
+              {item}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={clearRecent}
+            aria-label="Clear recent searches"
+            className="ml-0.5 text-ink-3 hover:text-ink transition-colors"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
     </section>
   )
 }

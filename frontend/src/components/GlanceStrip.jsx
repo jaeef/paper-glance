@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
+import { lazy, Suspense, useState, useMemo } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3 } from 'lucide-react'
 import { useMeasure } from '../lib/hooks'
@@ -8,9 +8,8 @@ import { Disclosure } from './ui/controls'
 
 const GlanceCharts = lazy(() => import('./GlanceCharts'))
 
-const LABEL_W = 168
-const ROW_H = 26
-const AXIS_H = 22
+const ROW_H = 22
+const AXIS_H = 18
 const PAD_R = 10
 const MAX_R = 10.5
 const MIN_R = 2.5
@@ -24,7 +23,7 @@ function niceTicks(min, max, count = 6) {
   const span = Math.max(1, max - min)
   const raw = span / count
   const mag = Math.pow(10, Math.floor(Math.log10(raw)))
-  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) || mag * 10
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) || mag * 10)
   const ticks = []
   for (let t = Math.ceil(min / step) * step; t <= max; t += step) {
     ticks.push(Math.round(t))
@@ -51,7 +50,7 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
     if (!papers?.length) return []
     const buckets = new Map()
     for (const paper of papers) {
-      const key = paper.subfield || '__other__'
+      const key = (paper.subfield || '').trim() || '__other__'
       if (!buckets.has(key)) buckets.set(key, [])
       buckets.get(key).push(paper)
     }
@@ -71,10 +70,17 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
     [papers],
   )
 
+  const fieldCount = useMemo(
+    () => new Set((papers || []).map((p) => (p.subfield || '').trim() || '__other__')).size,
+    [papers],
+  )
+
+  const omittedFields = Math.max(0, fieldCount - rows.length)
+
   if (!papers?.length || !glance || width === 0) {
     return (
       <section
-        className="mb-3 px-4 pt-3.5 pb-4 bg-surface border border-rule rounded-lg"
+        className="mb-2 px-3 pt-2.5 pb-3 bg-surface border border-rule rounded-lg"
         aria-labelledby="glance-heading"
         ref={wrapRef}
       >
@@ -92,15 +98,22 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
     )
   }
 
-  const yearMin = glance.year_min ?? new Date().getFullYear()
-  const yearMax = glance.year_max ?? yearMin
-  const innerW = Math.max(120, width - LABEL_W - PAD_R)
+  const hasYears = glance.year_min != null && glance.year_max != null
+  const yearMin = hasYears ? glance.year_min : null
+  const yearMax = hasYears ? glance.year_max : null
+
+  const LABEL_W = width < 460 ? 108 : 168
+  const innerW = Math.max(80, width - LABEL_W - PAD_R)
   const plotH = rows.length * ROW_H
   const height = plotH + AXIS_H
-  const span = Math.max(1, yearMax - yearMin)
+  const span = hasYears ? Math.max(1, yearMax - yearMin) : 1
 
   const xFor = (year) => LABEL_W + ((year - yearMin) / span) * innerW
-  const rFor = (cites) => MIN_R + Math.sqrt((cites || 0) / maxCitations) * (MAX_R - MIN_R)
+  const rFor = (cites) => {
+    const v = Math.max(0, cites || 0)
+    if (maxCitations <= 0) return MIN_R
+    return MIN_R + Math.sqrt(v / maxCitations) * (MAX_R - MIN_R)
+  }
 
   const ticks = niceTicks(yearMin, yearMax)
 
@@ -110,7 +123,12 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
   // Be honest when dot size cannot mean anything: a set with no citation data
   // would otherwise render as "these papers are all equally uncited".
   const citedCount = glance.papers_with_citations ?? 0
-  const citationBlind = citedCount < glance.paper_count * 0.5
+  const maxCitationValue = Math.max(0, ...(papers || []).map((p) => p.cited_by_count || 0))
+  const citationValues = new Set((papers || []).map((p) => p.cited_by_count || 0))
+  const citationBlind =
+    citedCount < (glance.paper_count || 1) * 0.5 ||
+    maxCitationValue === 0 ||
+    citationValues.size <= 1
 
   return (
     <section
@@ -144,13 +162,16 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
         )}
       </div>
 
+      {!hasYears ? (
+        <p className="text-sm text-ink-3 py-4">No publication years reported; timeline unavailable.</p>
+      ) : (
       <div style={{ position: 'relative' }}>
         <svg
           className="stripsvg"
           width={width}
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          role="img"
+          role="group"
           aria-label={summary}
         >
           {/* Year gridlines */}
@@ -175,7 +196,7 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
           {rows.map((row, index) => {
             const cy = index * ROW_H + ROW_H / 2
             const color = row.isOther
-              ? 'var(--cluster-8)'
+              ? 'var(--ink-3)'
               : `var(${CLUSTER_VARS[index % CLUSTER_VARS.length]})`
             return (
               <g key={row.name}>
@@ -187,7 +208,9 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
                   dominantBaseline="middle"
                   fill="var(--ink-2)" fontSize={11} fontWeight={600} fontFamily="var(--font-sans)"
                 >
-                  {row.name.length > 24 ? `${row.name.slice(0, 23)}…` : row.name}
+                  {row.name.length > (width < 460 ? 16 : 24)
+                    ? `${row.name.slice(0, width < 460 ? 15 : 23)}…`
+                    : row.name}
                 </text>
                 <text
                   x={0} y={cy + 10} dominantBaseline="middle"
@@ -196,27 +219,44 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
                   {row.papers.length} papers · {fmtCompact(row.citations)} cites
                 </text>
 
-                {row.papers.map((paper) => {
+                {row.papers.map((paper, pi) => {
                   const year = paper.year
                   if (!year) return null
-                  const cx = xFor(year)
+                  const singleYear = yearMin != null && yearMax != null && yearMax === yearMin
+                  const rawCx = singleYear
+                    ? LABEL_W + (pi - (row.papers.length - 1) / 2) * 6
+                    : xFor(year)
+                  const cx = Math.min(Math.max(LABEL_W, rawCx), Math.max(LABEL_W, width - PAD_R))
                   const r = rFor(paper.cited_by_count)
                   const isSel = selectedId && paper.id === selectedId
                   const dim = hover && hover.paper.id !== paper.id
                   return (
                     <circle
-                      key={paper.id}
+                      key={paper.id || `${row.name}-${pi}`}
                       className={`dot${dim ? ' dim' : ''}`}
                       cx={cx}
                       cy={cy}
                       r={r}
                       fill={color}
                       fillOpacity={isSel ? 1 : 0.8}
+                      opacity={dim ? 0.3 : 1}
                       stroke={isSel ? 'var(--ink)' : 'none'}
                       strokeWidth={isSel ? 2 : 0}
+                      style={{ transition: 'opacity 120ms ease' }}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`${paper.title || 'Untitled'} — ${year}, ${fmtInt(paper.cited_by_count)} citations, ${row.name}`}
                       onMouseEnter={() => setHover({ paper, cx, cy, row })}
-                      onMouseLeave={() => setHover(null)}
+                      onMouseLeave={(e) => { if (e.currentTarget !== document.activeElement) setHover(null) }}
+                      onFocus={() => setHover({ paper, cx, cy, row })}
+                      onBlur={() => setHover(null)}
                       onClick={() => onSelect(paper)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onSelect(paper)
+                        }
+                      }}
                     >
                       <title>
                         {`${paper.title || 'Untitled'}\n${year} · ${fmtInt(paper.cited_by_count)} citations\n${row.name}`}
@@ -236,7 +276,7 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
               position: 'absolute',
               left: Math.min(Math.max(8, hover.cx - 110), Math.max(8, width - 228)),
               top: Math.max(0, hover.cy - 74),
-              width: 220,
+              width: Math.min(220, Math.max(160, width - 16)),
               padding: '8px 10px',
               background: 'var(--surface-active)',
               border: '1px solid var(--rule-strong)',
@@ -256,6 +296,7 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
           </div>
         )}
       </div>
+      )}
 
       <div className="flex flex-wrap gap-3 mt-3">
         {rows.map((row, index) => (
@@ -264,7 +305,7 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
               className="size-2 rounded-full shrink-0"
               style={{
                 background: row.isOther
-                  ? 'var(--cluster-8)'
+                  ? 'var(--ink-3)'
                   : `var(${CLUSTER_VARS[index % CLUSTER_VARS.length]})`,
               }}
             />
@@ -272,6 +313,9 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
             <span className="text-ink-3">({row.papers.length})</span>
           </span>
         ))}
+        {omittedFields > 0 && (
+          <span className="text-xs text-ink-3">+{omittedFields} more fields</span>
+        )}
       </div>
 
       <AnimatePresence initial={false}>

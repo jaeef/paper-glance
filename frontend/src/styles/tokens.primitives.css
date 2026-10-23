@@ -1,56 +1,69 @@
 /* ==========================================================================
-   Paper Glance — PRIMITIVE tokens
+   Paper Glance — PRIMITIVE tokens (shadcn-style theme)
 
-   Layer 1 of 3. Raw values only. Nothing here knows what a "surface" or a
-   "border" is; it just names colours and dimensions. Semantic tokens in
-   tokens.semantic.css reference these. Component CSS in tokens.components.css
-   references only the semantic layer.
-
-   Naming follows the DTCG convention (primitives are literal values,
-   semantics are roles) so a future Style Dictionary run is a formality rather
-   than a migration.
+   Raw values + the shadcn colour palette. Light values live in :root, dark
+   values in .dark. Semantic tokens in tokens.semantic.css reference these.
    ========================================================================== */
 
-/* ---------- Neutral ramp ---------- */
+/* ---------- shadcn colour palette (provided) ---------- */
 
 :root {
-  /* Dark ramp. Steps are perceptually close enough that surfaces read as
-     depth rather than as colour -- the gap between surface-1 and surface-2
-     is under 3% luminance by design. */
-  --p-neutral-950: #0a0e16;
-  --p-neutral-900: #0e1420;
-  --p-neutral-850: #131b2b;
-  --p-neutral-800: #1a2436;
-  --p-neutral-700: #243048;
-  --p-neutral-600: #33415c;
-  --p-neutral-500: #4c5b78;
-  --p-neutral-400: #7183a0;
-  --p-neutral-300: #8494ad;
-  --p-neutral-200: #b6c2d6;
-  --p-neutral-100: #d8dfe9;
-  --p-neutral-50:  #f1f5f9;
+  --background: rgb(250, 250, 250);
+  --foreground: rgb(0, 0, 0);
+  --card: rgb(255, 255, 255);
+  --card-foreground: rgb(0, 0, 0);
+  --popover: rgb(252, 252, 252);
+  --popover-foreground: rgb(0, 0, 0);
+  --primary: rgb(0, 122, 85);
+  --primary-foreground: rgb(255, 255, 255);
+  --secondary: rgb(235, 235, 235);
+  --secondary-foreground: rgb(225, 113, 0);
+  --muted: rgb(229, 229, 229);
+  --muted-foreground: rgb(82, 82, 82);
+  --accent: rgb(229, 229, 229);
+  --accent-foreground: rgb(0, 0, 0);
+  --destructive: rgb(229, 75, 79);
+  --destructive-foreground: rgb(255, 255, 255);
+  --border: rgb(212, 212, 212);
+  --input: rgb(212, 212, 212);
+  --ring: rgb(0, 0, 0);
+  --chart-1: rgb(225, 113, 0);
+  --chart-2: rgb(0, 120, 111);
+  --chart-3: rgb(164, 164, 164);
+  --chart-4: rgb(228, 228, 228);
+  --chart-5: rgb(116, 116, 116);
+  --sidebar: rgb(245, 245, 245);
+  --sidebar-foreground: rgb(0, 0, 0);
+  --sidebar-primary: rgb(0, 0, 0);
+  --sidebar-primary-foreground: rgb(255, 255, 255);
+  --sidebar-accent: rgb(235, 235, 235);
+  --sidebar-accent-foreground: rgb(0, 0, 0);
+  --sidebar-border: rgb(235, 235, 235);
+  --sidebar-ring: rgb(0, 0, 0);
 
-  /* Light ramp, assigned in the light theme block below. */
+  --font-sans: Inter, ui-sans-serif, sans-serif, system-ui;
+  --font-serif: Georgia, serif;
+  --font-mono: JetBrains Mono, ui-monospace, monospace;
 
-  /* ---------- Accent ----------
-     Deliberately NOT #6366f1. Indigo at that exact hex is the default a
-     generator emits when nobody chose a colour, which is why it appeared in
-     the previous version. Blue reads as "interface" without the tell. */
-  --p-accent-300: #9db4ff;
-  --p-accent-400: #6e9bff;
-  --p-accent-500: #2f6feb;
-  --p-accent-600: #2459c4;
-  --p-accent-700: #1c479b;
+  --radius: 0.5rem;
 
-  /* ---------- Signal hues ---------- */
-  --p-ok-500: #10b981;
-  --p-ok-600: #059669;
-  --p-info-500: #3b82f6;
-  --p-info-600: #2563eb;
-  --p-warn-500: #f59e0b;
-  --p-warn-600: #b45309;
-  --p-danger-500: #ef4444;
-  --p-danger-600: #dc2626;
+  --shadow-x: 0px;
+  --shadow-y: 0px;
+  --shadow-blur: 0px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0;
+  --shadow-color: hsl(0 0% 0%);
+  --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
+  --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
+  --shadow-sm: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
+  --shadow: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
+  --shadow-md: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 2px 4px -1px hsl(0 0% 0% / 0.00);
+  --shadow-lg: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 4px 6px -1px hsl(0 0% 0% / 0.00);
+  --shadow-xl: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 8px 10px -1px hsl(0 0% 0% / 0.00);
+  --shadow-2xl: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
+
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
 
   /* ---------- Space: 4px base ---------- */
   --p-space-1: 4px;
@@ -63,11 +76,11 @@
   --p-space-8: 64px;
 
   /* ---------- Radius ---------- */
-  --p-radius-xs: 2px;
-  --p-radius-sm: 3px;
-  --p-radius-md: 4px;
-  --p-radius-lg: 6px;
-  --p-radius-xl: 8px;
+  --p-radius-xs: calc(var(--radius) - 4px);
+  --p-radius-sm: calc(var(--radius) - 2px);
+  --p-radius-md: var(--radius);
+  --p-radius-lg: calc(var(--radius) + 2px);
+  --p-radius-xl: calc(var(--radius) + 4px);
   --p-radius-pill: 9999px;
 
   /* ---------- Type ---------- */
@@ -78,56 +91,23 @@
   --p-font-xl: 20px;
   --p-font-2xl: 28px;
 
-  /* ---------- Duration ----------
-     Micro / move / overlay. Nothing overshoots: spring physics on a data
-     row reads as toy, and this is an instrument. */
+  /* ---------- Duration ---------- */
   --p-dur-micro: 80ms;
   --p-dur-move: 140ms;
   --p-dur-overlay: 220ms;
   --p-ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
   --p-ease-fade: cubic-bezier(0, 0, 0.2, 1);
 
-  /* ---------- Elevation: exactly two levels ---------- */
-  --p-shadow-pop: 0 8px 24px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(255 255 255 / 0.06) inset;
-  --p-shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px rgb(0 0 0 / 0.14);
+  /* ---------- Elevation ---------- */
+  --p-shadow-pop: none;
+  --p-shadow-overlay: none;
 
   /* ---------- Z ---------- */
   --p-z-modal: 100;
   --p-z-palette: 300;
   --p-z-toast: 400;
 
-  /* ---------- Cluster palette: Okabe-Ito ----------
-     Chosen because eight of these are distinguishable under the common forms
-     of colour-vision deficiency, which eight hand-picked brand-ish hues are
-     not. The previous palette was tuned for hue separation alone.
-
-     Okabe & Ito, "Color Universal Design". */
-  --p-cluster-1: #e69f00;  /* orange        */
-  --p-cluster-2: #56b4e9;  /* sky           */
-  --p-cluster-3: #009e73;  /* bluish green */
-  --p-cluster-4: #f0e442;  /* yellow        */
-  --p-cluster-5: #0072b2;  /* blue          */
-  --p-cluster-6: #d55e00;  /* vermillion    */
-  --p-cluster-7: #cc79a7;  /* reddish purple*/
-  --p-cluster-8: #999999;  /* grey          */
-}
-
-/* Light theme gets its own primitive ramp. Colour must be chosen per theme:
-   a hex that reads well on near-black is frequently illegible on white. */
-:root[data-theme='light'] {
-  --p-neutral-50:  #ffffff;
-  --p-neutral-100: #fafafa;
-  --p-neutral-200: #f4f4f5;
-  --p-neutral-300: #e4e4e7;
-  --p-neutral-400: #d4d4d8;
-  --p-neutral-500: #a1a1aa;
-  --p-neutral-600: #71717a;
-  --p-neutral-700: #52525b;
-  --p-neutral-800: #3f3f46;
-  --p-neutral-900: #27272a;
-  --p-neutral-950: #18181b;
-
-  /* Darkened Okabe-Ito so each holds >= 3:1 against paper. */
+  /* ---------- Cluster palette (light variants) ---------- */
   --p-cluster-1: #9a6300;
   --p-cluster-2: #0e6e9c;
   --p-cluster-3: #00714f;
@@ -136,4 +116,58 @@
   --p-cluster-6: #b04400;
   --p-cluster-7: #a34e80;
   --p-cluster-8: #6b7280;
+}
+
+.dark {
+  --background: rgb(0, 0, 0);
+  --foreground: rgb(255, 255, 255);
+  --card: rgb(9, 9, 9);
+  --card-foreground: rgb(255, 255, 255);
+  --popover: rgb(18, 18, 18);
+  --popover-foreground: rgb(255, 255, 255);
+  --primary: rgb(255, 255, 255);
+  --primary-foreground: rgb(0, 0, 0);
+  --secondary: rgb(34, 34, 34);
+  --secondary-foreground: rgb(255, 255, 255);
+  --muted: rgb(29, 29, 29);
+  --muted-foreground: rgb(164, 164, 164);
+  --accent: rgb(51, 51, 51);
+  --accent-foreground: rgb(255, 255, 255);
+  --destructive: rgb(255, 91, 91);
+  --destructive-foreground: rgb(0, 0, 0);
+  --border: rgb(36, 36, 36);
+  --input: rgb(51, 51, 51);
+  --ring: rgb(164, 164, 164);
+  --chart-1: rgb(255, 174, 4);
+  --chart-2: rgb(38, 113, 244);
+  --chart-3: rgb(116, 116, 116);
+  --chart-4: rgb(82, 82, 82);
+  --chart-5: rgb(228, 228, 228);
+  --sidebar: rgb(18, 18, 18);
+  --sidebar-foreground: rgb(255, 255, 255);
+  --sidebar-primary: rgb(255, 255, 255);
+  --sidebar-primary-foreground: rgb(0, 0, 0);
+  --sidebar-accent: rgb(51, 51, 51);
+  --sidebar-accent-foreground: rgb(255, 255, 255);
+  --sidebar-border: rgb(51, 51, 51);
+  --sidebar-ring: rgb(164, 164, 164);
+
+  /* Cluster palette (dark variants) */
+  --p-cluster-1: #e69f00;
+  --p-cluster-2: #56b4e9;
+  --p-cluster-3: #009e73;
+  --p-cluster-4: #f0e442;
+  --p-cluster-5: #0072b2;
+  --p-cluster-6: #d55e00;
+  --p-cluster-7: #cc79a7;
+  --p-cluster-8: #999999;
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --p-dur-micro: 0.01ms;
+    --p-dur-move: 0.01ms;
+    --p-dur-overlay: 0.01ms;
+  }
 }

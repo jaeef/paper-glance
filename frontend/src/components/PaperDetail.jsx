@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react'
 import {
   FileDown, BookOpen, Link2, Copy, Globe, OctagonX, FlaskConical,
-  Lock, Building2, LockKeyhole, Database,
+  Lock, Building2, LockKeyhole, Database, X, Eye,
 } from 'lucide-react'
 
 import { fmtInt, fmtNum, citesPerYear, doiOf, cleanMarkup } from '../lib/format'
@@ -26,7 +27,7 @@ function Meta({ k, v, title }) {
 
 const TILE_TONES = {
   ok: 'border-ok-border bg-ok-bg text-ok',
-  accent: 'border-rule-strong bg-accent-wash text-accent-ink',
+  accent: 'border-primary/40 bg-surface text-primary',
   neutral: 'border-rule bg-raised text-ink',
 }
 
@@ -66,6 +67,32 @@ const OA_VERSION_LABELS = {
   submittedVersion: 'Submitted preprint — NOT peer reviewed',
 }
 
+const READ_STATUSES = [
+  { value: 'to_read', label: 'To read' },
+  { value: 'reading', label: 'Reading' },
+  { value: 'done', label: 'Done' },
+  { value: 'skipped', label: 'Skipped' },
+]
+
+const STATUS_LABELS = Object.fromEntries(
+  READ_STATUSES.map((entry) => [entry.value, entry.label]),
+)
+
+function annotationKey(paper) {
+  const doi = String(paper?.doi || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/doi\.org\//, '')
+    .replace(/^doi:/, '')
+  if (doi.startsWith('10.')) return `doi:${doi}`
+  const arxivId = String(paper?.arxiv_id || '')
+    .trim()
+    .toLowerCase()
+    .replace(/v\d+$/, '')
+  if (arxivId) return `arxiv:${arxivId}`
+  return `id:${paper?.id || ''}`
+}
+
 /**
  * Paper inspector.
  *
@@ -76,11 +103,131 @@ const OA_VERSION_LABELS = {
  * covers the list.
  */
 export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
+  const [annotation, setAnnotation] = useState({ status: null, tags: [], note: null })
+  const [noteDraft, setNoteDraft] = useState('')
+  const [tagDraft, setTagDraft] = useState('')
+  const [annotationsReady, setAnnotationsReady] = useState(false)
+  const [annotationSaving, setAnnotationSaving] = useState(false)
+  const [annotationMessage, setAnnotationMessage] = useState(null)
+  const [libraryItems, setLibraryItems] = useState([])
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [pdfPreview, setPdfPreview] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setAnnotationsReady(false)
+    setAnnotationSaving(false)
+    setAnnotationMessage(null)
+    setTagDraft('')
+    setLibraryOpen(false)
+    setPdfPreview(false)
+    if (!paper) {
+      setAnnotationsReady(true)
+      return undefined
+    }
+    fetch('/api/library')
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('library'))))
+      .then((data) => {
+        if (!active) return
+        const items = Array.isArray(data.items) ? data.items : []
+        setLibraryItems(items)
+        const found = items.find((item) => item.key === annotationKey(paper))
+        const next = {
+          status: found?.status || null,
+          tags: Array.isArray(found?.tags) ? found.tags : [],
+          note: found?.note || null,
+        }
+        setAnnotation(next)
+        setNoteDraft(next.note || '')
+      })
+      .catch(() => {
+        if (!active) return
+        setLibraryItems([])
+        setAnnotation({ status: null, tags: [], note: null })
+        setNoteDraft('')
+        setAnnotationMessage('Notes unavailable. Backend not reachable.')
+      })
+      .finally(() => {
+        if (active) setAnnotationsReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [paper?.id, paper?.doi, paper?.arxiv_id])
+
   if (!paper) return null
 
   const venue = paper.venue
   const doi = doiOf(paper)
   const cpy = citesPerYear(paper)
+  const noteChanged = (annotation.note || '') !== noteDraft
+  const hasAnnotation = Boolean(annotation.status || annotation.tags.length || annotation.note)
+
+  async function saveAnnotation(patch = {}) {
+    const key = annotationKey(paper)
+    const nextStatus = patch.status !== undefined ? patch.status : annotation.status
+    const nextTags = patch.tags !== undefined ? patch.tags : annotation.tags
+    const nextNote = patch.note !== undefined ? patch.note : noteDraft
+    setAnnotation({ status: nextStatus, tags: nextTags, note: nextNote })
+    setAnnotationSaving(true)
+    setAnnotationMessage(null)
+    try {
+      const response = await fetch('/api/library', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paper, status: nextStatus, tags: nextTags, note: nextNote }),
+      })
+      if (!response.ok) throw new Error('save')
+      const saved = await response.json()
+      if (saved.deleted) {
+        setAnnotation({ status: null, tags: [], note: null })
+        setNoteDraft('')
+        setLibraryItems((items) => items.filter((item) => item.key !== key))
+        setAnnotationMessage('Cleared')
+        return
+      }
+      setAnnotation({
+        status: saved.status || null,
+        tags: Array.isArray(saved.tags) ? saved.tags : [],
+        note: saved.note || null,
+      })
+      setNoteDraft(saved.note || '')
+      setLibraryItems((items) => [saved, ...items.filter((item) => item.key !== key)])
+      setAnnotationMessage('Saved')
+    } catch {
+      setAnnotationMessage('Could not save notes.')
+    } finally {
+      setAnnotationSaving(false)
+    }
+  }
+
+  async function clearAnnotation() {
+    const key = annotationKey(paper)
+    setAnnotationSaving(true)
+    setAnnotationMessage(null)
+    try {
+      const response = await fetch(`/api/library?key=${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+      })
+      if (!response.ok && response.status !== 404) throw new Error('clear')
+      setAnnotation({ status: null, tags: [], note: null })
+      setNoteDraft('')
+      setLibraryItems((items) => items.filter((item) => item.key !== key))
+      setAnnotationMessage('Cleared')
+    } catch {
+      setAnnotationMessage('Could not clear notes.')
+    } finally {
+      setAnnotationSaving(false)
+    }
+  }
+
+  function addTag() {
+    const value = tagDraft.trim()
+    if (!value) return
+    setTagDraft('')
+    if (annotation.tags.some((tag) => tag.toLowerCase() === value.toLowerCase())) return
+    saveAnnotation({ tags: [...annotation.tags, value.slice(0, 40)] })
+  }
 
   async function copyAbstract() {
     if (!paper.abstract) return
@@ -93,7 +240,15 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          if (noteChanged && annotationsReady) saveAnnotation({ note: noteDraft })
+          onClose()
+        }
+      }}
+    >
       <DialogContent side="right" className="p-5">
         <DialogHeader>
           <DialogTitle
@@ -193,8 +348,7 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
             </section>
           ) : (
             <p className="text-sm italic text-ink-3 border-l-2 border-rule-strong pl-3 py-1.5 bg-raised rounded-r-md">
-              This record has no abstract. Nothing is substituted here — a fabricated summary would
-              be worse than an absent one.
+              No abstract available for this record.
             </p>
           )}
 
@@ -220,6 +374,209 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
               </div>
             </section>
           )}
+
+          <section className="pt-3 rule-t">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="micro">My notes</h3>
+              <div className="flex items-center gap-2 min-w-0">
+                {annotationMessage ? (
+                  <span
+                    className={`text-xs truncate ${
+                      annotationMessage === 'Saved' || annotationMessage === 'Cleared'
+                        ? 'text-ok'
+                        : 'text-danger'
+                    }`}
+                  >
+                    {annotationMessage}
+                  </span>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setLibraryOpen((open) => !open)}
+                  disabled={!annotationsReady}
+                  aria-expanded={libraryOpen}
+                >
+                  Library{libraryItems.length ? ` (${libraryItems.length})` : ''}
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {READ_STATUSES.map((entry) => (
+                <Button
+                  key={entry.value}
+                  size="sm"
+                  variant={annotation.status === entry.value ? 'default' : 'ghost'}
+                  disabled={!annotationsReady || annotationSaving}
+                  aria-pressed={annotation.status === entry.value}
+                  onClick={() =>
+                    saveAnnotation({
+                      status: annotation.status === entry.value ? null : entry.value,
+                    })
+                  }
+                >
+                  {entry.label}
+                </Button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 mb-2">
+              {annotation.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded-xs border border-rule bg-raised"
+                >
+                  {tag}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      saveAnnotation({
+                        tags: annotation.tags.filter((value) => value !== tag),
+                      })
+                    }
+                    className="text-ink-3 hover:text-ink"
+                    aria-label={`Remove tag ${tag}`}
+                    disabled={annotationSaving}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+              <input
+                value={tagDraft}
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    addTag()
+                  }
+                  if (event.key === 'Escape') setTagDraft('')
+                }}
+                onBlur={addTag}
+                placeholder="Add tag"
+                maxLength={40}
+                disabled={!annotationsReady || annotationSaving}
+                aria-label="Add tag"
+                className="h-[26px] w-[110px] rounded-xs border border-rule bg-surface px-2 text-xs outline-none focus:border-accent"
+              />
+            </div>
+
+            <textarea
+              value={noteDraft}
+              onChange={(event) => {
+                setNoteDraft(event.target.value)
+                setAnnotationMessage(null)
+              }}
+              onBlur={() => {
+                if (noteChanged) saveAnnotation({ note: noteDraft })
+              }}
+              placeholder="Why did you save this? What should future-you remember?"
+              rows={3}
+              maxLength={10000}
+              disabled={!annotationsReady || annotationSaving}
+              aria-label="Note"
+              className="w-full resize-y rounded-md border border-rule bg-surface px-2.5 py-2 text-sm leading-relaxed outline-none focus:border-accent"
+            />
+
+            <div className="flex items-center justify-between gap-2 mt-1.5">
+              <span className="text-xs text-ink-3">
+                {annotationSaving
+                  ? 'Saving…'
+                  : annotationsReady
+                    ? 'Notes stay on this machine'
+                    : 'Loading notes…'}
+              </span>
+              <div className="flex gap-1.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => saveAnnotation({ note: noteDraft })}
+                  disabled={!annotationsReady || annotationSaving || !noteChanged}
+                >
+                  Save note
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={clearAnnotation}
+                  disabled={!annotationsReady || annotationSaving || !hasAnnotation}
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+
+            {libraryOpen ? (
+              <div className="mt-2 rounded-md border border-rule bg-raised/50 p-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <h4 className="micro">Saved notes</h4>
+                  <button
+                    type="button"
+                    onClick={() => setLibraryOpen(false)}
+                    className="text-ink-3 hover:text-ink"
+                    aria-label="Close saved notes"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                {libraryItems.length === 0 ? (
+                  <p className="text-xs text-ink-3">No annotated papers yet.</p>
+                ) : (
+                  <ul className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-1">
+                    {libraryItems.slice(0, 50).map((item) => {
+                      const itemDoi = doiOf(item)
+                      return (
+                        <li
+                          key={item.key}
+                          className="rounded-sm border border-rule bg-surface px-2 py-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-medium leading-snug">
+                              {item.title || item.key}
+                            </span>
+                            {item.status ? (
+                              <span className="text-[10px] text-ink-3 whitespace-nowrap">
+                                {STATUS_LABELS[item.status] || item.status}
+                              </span>
+                            ) : null}
+                          </div>
+                          {item.tags?.length ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {item.tags.map((tag) => (
+                                <span key={tag} className="text-[10px] text-ink-3">
+                                  #{tag}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          {item.note ? (
+                            <p className="mt-1 max-h-24 overflow-hidden text-xs text-ink-2 whitespace-pre-wrap">
+                              {item.note}
+                            </p>
+                          ) : null}
+                          {itemDoi || item.arxiv_id ? (
+                            <a
+                              className="mt-1 inline-block text-[11px] text-accent hover:underline"
+                              href={
+                                itemDoi
+                                  ? `https://doi.org/${itemDoi}`
+                                  : `https://arxiv.org/abs/${item.arxiv_id}`
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Open paper
+                            </a>
+                          ) : null}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </section>
 
           {/* Grouped rather than one flat 13-cell grid: a reader looking for
               "where was this published" should not have to scan past citation
@@ -292,10 +649,15 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
             <h3 className="micro mb-2">Read</h3>
             <div className="flex flex-wrap gap-2">
               {paper.pdf_url ? (
-                <Button as="a" variant="primary" href={paper.pdf_url}
-                  target="_blank" rel="noopener noreferrer">
-                  <FileDown size={14} /> Open PDF
-                </Button>
+                <>
+                  <Button as="a" variant="primary" href={paper.pdf_url}
+                    target="_blank" rel="noopener noreferrer">
+                    <FileDown size={14} /> Open PDF
+                  </Button>
+                  <Button variant="ghost" onClick={() => setPdfPreview((value) => !value)}>
+                    <Eye size={14} /> {pdfPreview ? 'Hide preview' : 'Preview PDF'}
+                  </Button>
+                </>
               ) : null}
               {paper.ar5iv_url && (
                 <Button as="a" href={paper.ar5iv_url}
@@ -313,11 +675,20 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
               )}
               {!paper.pdf_url && !paper.ar5iv_url && !paper.oa_landing_page && (
                 <p className="text-xs italic text-ink-3">
-                  No free full text was found for this record. The abstract above is all that is
-                  available.
+                  No free full text found.
                 </p>
               )}
             </div>
+            {paper.pdf_url && pdfPreview && (
+              <div className="mt-2 rounded-md border border-rule overflow-hidden bg-raised">
+                <iframe
+                  src={paper.pdf_url}
+                  title={`PDF preview — ${paper.title || 'paper'}`}
+                  className="w-full h-[60vh] bg-canvas"
+                  loading="lazy"
+                />
+              </div>
+            )}
           </div>
 
           <div>

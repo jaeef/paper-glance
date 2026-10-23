@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import { MotionConfig } from 'framer-motion'
 
-// Self-hosted variable fonts. Two families only: Geist for everything
-// (weight does the hierarchy) and Geist Mono for numerals, DOIs, BibTeX keys
-// and axis ticks. The previous build pulled Plus Jakarta Sans from the Google
-// Fonts CDN, which is an external request a localhost app does not need to
-// make, and a face that reads as "nobody chose".
-import '@fontsource-variable/geist'
-import '@fontsource-variable/geist-mono'
+// Self-hosted fonts matching the design system: Inter for UI, JetBrains Mono
+// for numerals, DOIs, BibTeX keys and axis ticks, Georgia for serif accents.
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/500.css'
+import '@fontsource/inter/600.css'
+import '@fontsource/inter/700.css'
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/500.css'
 
 import App from './App'
 import './styles/app.css'
@@ -23,7 +24,7 @@ import './styles/app.css'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ThemeProvider
-      attribute="data-theme"
+      attribute="class"
       defaultTheme="system"
       enableSystem
       disableTransitionOnChange

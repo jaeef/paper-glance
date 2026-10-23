@@ -79,14 +79,26 @@ export function HelpPanel({ onClose, health }) {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-ink mb-2">
               Sources & Data
             </h3>
-            <div className="flex flex-wrap gap-1.5 mb-2.5">
+            <div className="flex flex-col gap-1.5 mb-2.5">
               {sources.map((source) => (
-                <span
+                <div
                   key={source.id}
-                  className="px-2 py-0.5 rounded bg-surface border border-rule text-ink-2 font-medium"
+                  className="rounded bg-surface border border-rule px-2 py-1.5"
                 >
-                  {source.name}
-                </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-ink-2">
+                      {source.position}. {source.name}
+                    </span>
+                    <span className="text-[10px] text-ink-3 whitespace-nowrap">
+                      {source.pdfs ? 'direct PDFs' : 'no direct PDFs'}
+                      {' · '}
+                      {source.metered ? 'metered' : 'unmetered'}
+                    </span>
+                  </div>
+                  {source.note ? (
+                    <p className="text-[11px] text-ink-3 mt-0.5 leading-snug">{source.note}</p>
+                  ) : null}
+                </div>
               ))}
             </div>
             <p className="text-ink-3 leading-relaxed">

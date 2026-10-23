@@ -2,7 +2,7 @@ import {
   ResponsiveContainer, BarChart, Bar, Cell,
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts'
-import { fmtCompact } from '../lib/format'
+import { fmtCompact, fmtInt } from '../lib/format'
 
 /**
  * Set-level analytics for the glance strip. Purely client-side: everything
@@ -36,11 +36,11 @@ export default function GlanceCharts({ rows, papers }) {
   const fieldData = rows.map((row, index) => ({
     name: shortName(row.name),
     papers: row.papers.length,
-    fill: `var(--cluster-${(index % CLUSTER_COUNT) + 1})`,
+    fill: row.isOther ? 'var(--ink-3)' : `var(--cluster-${(index % CLUSTER_COUNT) + 1})`,
   }))
 
   const byYear = new Map()
-  for (const paper of papers) {
+  for (const paper of papers || []) {
     if (!paper.year) continue
     if (!byYear.has(paper.year)) byYear.set(paper.year, { year: paper.year, citations: 0, papers: 0 })
     const entry = byYear.get(paper.year)
@@ -48,20 +48,21 @@ export default function GlanceCharts({ rows, papers }) {
     entry.papers += 1
   }
   const yearData = [...byYear.values()].sort((a, b) => a.year - b.year)
+  const maxCites = Math.max(0, ...yearData.map((d) => d.citations))
 
   return (
     <>
-      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md">
+      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md" role="group" aria-label="Papers by research field">
         <h3 className="micro mb-2">Papers by field</h3>
-        <ResponsiveContainer width="100%" height={180}>
-          <BarChart data={fieldData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+        <ResponsiveContainer width="100%" height={160}>
+          <BarChart data={fieldData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }} accessibilityLayer>
             <CartesianGrid stroke="var(--rule)" vertical={false} strokeDasharray="3 3" />
             <XAxis
               dataKey="name"
               tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
               tickLine={false}
               axisLine={{ stroke: 'var(--rule)' }}
-              interval={0}
+              interval={fieldData.length <= 8 ? 0 : 'preserveStartEnd'}
               angle={-20}
               textAnchor="end"
               height={44}
@@ -77,31 +78,40 @@ export default function GlanceCharts({ rows, papers }) {
               itemStyle={{ color: 'var(--ink-2)' }}
               labelStyle={{ color: 'var(--ink)' }}
               cursor={{ fill: 'var(--accent-wash)' }}
+              formatter={(v) => fmtInt(v)}
             />
-            <Bar dataKey="papers" radius={[3, 3, 0, 0]} maxBarSize={42}>
+            <Bar dataKey="papers" radius={[4, 4, 0, 0]} maxBarSize={36}>
               {fieldData.map((entry, i) => (
-                <Cell key={entry.name} fill={entry.fill} fillOpacity={0.85} />
+                <Cell key={i} fill={entry.fill} fillOpacity={0.85} />
               ))}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md">
+      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md" role="group" aria-label="Citations over time">
         <h3 className="micro mb-2">Citations over time</h3>
-        <ResponsiveContainer width="100%" height={180}>
-          <LineChart data={yearData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+        {yearData.length === 0 ? (
+          <p className="text-sm text-ink-3 py-6 text-center">No publication years.</p>
+        ) : (
+        <ResponsiveContainer width="100%" height={160}>
+          <LineChart data={yearData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }} accessibilityLayer>
             <CartesianGrid stroke="var(--rule)" vertical={false} strokeDasharray="3 3" />
             <XAxis
               dataKey="year"
               tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
               tickLine={false}
               axisLine={{ stroke: 'var(--rule)' }}
+              angle={-30}
+              textAnchor="end"
+              height={40}
+              interval="preserveStartEnd"
             />
             <YAxis
               tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
               tickLine={false}
               axisLine={false}
+              domain={[0, Math.max(1, maxCites)]}
               tickFormatter={(v) => fmtCompact(v)}
             />
             <Tooltip
@@ -109,6 +119,7 @@ export default function GlanceCharts({ rows, papers }) {
               itemStyle={{ color: 'var(--ink-2)' }}
               labelStyle={{ color: 'var(--ink)' }}
               cursor={{ stroke: 'var(--rule-strong)' }}
+              formatter={(v) => fmtCompact(v)}
             />
             <Line
               type="monotone"
@@ -120,6 +131,10 @@ export default function GlanceCharts({ rows, papers }) {
             />
           </LineChart>
         </ResponsiveContainer>
+        )}
+        {yearData.length > 0 && maxCites === 0 && (
+          <p className="text-xs text-ink-3 mt-2 text-center">No citation data for this set.</p>
+        )}
       </div>
     </>
   )

@@ -8,7 +8,7 @@ Search academic papers you can read for free, then see at a glance which fields 
 
 No account. No API key. No cost. Seven free sources queried at once.
 
-![7 keyless sources](https://img.shields.io/badge/sources-7_keyless-34d399) ![100 backend tests passing](https://img.shields.io/badge/backend%20tests-100%20passing-818cf8)
+![7 keyless sources](https://img.shields.io/badge/sources-7_keyless-34d399) ![107 backend tests passing](https://img.shields.io/badge/backend%20tests-107%20passing-818cf8)
 
 ## Contents
 
@@ -144,7 +144,7 @@ It starts its own uvicorn and Vite on ports 8811/8812, then shuts them down.
 | Layer | What it proves | Cost |
 | --- | --- | --- |
 | encodings | No UTF-8 BOMs | instant |
-| pytest | 100 unit and regression tests, offline | ~6s |
+| pytest | 107 unit and regression tests, offline | ~6s |
 | build | Production bundle compiles | ~10s |
 | live API | 59 end-to-end checks plus one real upstream search | ~15s |
 | browser | Headless Chrome mount and click-through | ~40s |
@@ -178,7 +178,7 @@ npm run verify
 | "citation data for 0/8 only" | arXiv preprints have no DOI, so no count can be looked up |
 | Few results | Pin a source under Filters, or clear "Only papers with a downloadable PDF" |
 | No direct PDF button | DOAJ returns publisher HTML links; still free |
-| Search takes ~20-30s | First search runs all seven sources plus enrichment; repeats are under a second |
+| Search takes ~20-30s | First search runs all seven sources plus enrichment; the next page is prefetched in the background, and repeats are under a second |
 | `Cannot reach the backend` | Start uvicorn from `backend/` |
 | `Unknown config option: asyncio_mode` | `pip install pytest-asyncio` |
 

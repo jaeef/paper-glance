@@ -21,7 +21,7 @@ export function Input({ className, label, hint, id, ...props }) {
           'placeholder:text-ink-3',
           'transition-colors duration-[var(--p-dur-micro)]',
           'hover:border-rule-hover',
-          'focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 focus-visible:outline-none',
+          'focus:border-ring focus:ring-2 focus:ring-ring/20 focus-visible:outline-none',
           'aria-invalid:border-danger',
           className,
         )}
@@ -48,7 +48,7 @@ export function Select({ className, label, id, children, ...props }) {
           'bg-surface border border-rule-strong rounded-md',
           'transition-colors duration-[var(--p-dur-micro)]',
           'hover:border-rule-hover',
-          'focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 focus-visible:outline-none',
+          'focus:border-ring focus:ring-2 focus:ring-ring/20 focus-visible:outline-none',
           className,
         )}
         {...props}

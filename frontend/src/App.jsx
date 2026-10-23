@@ -39,9 +39,7 @@ import SummaryBar from './components/SummaryBar'
 import GlanceStrip from './components/GlanceStrip'
 import PaperTable from './components/PaperTable'
 import PaperCards from './components/PaperCards'
-import PaperDetail from './components/PaperDetail'
 import Pagination from './components/Pagination'
-import SetPanel from './components/SetPanel'
 import { TonalBanner, Loading, EmptyState, HelpPanel } from './components/States'
 
 const DENSITY_LEVELS = [
@@ -121,21 +119,14 @@ export default function App() {
   const [glance, setGlance] = useState(null)
   const [page, setPage] = useState(1)
 
-  // Separated saved set viewing so opening a set never destroys live search
-  const [viewingSet, setViewingSet] = useState(null)
-
   const [loading, setLoading] = useState(false)
   const [loadingTarget, setLoadingTarget] = useState(null)
   const [error, setError] = useState(null)
 
   const [selectedId, setSelectedId] = useState(null)
-  const [detail, setDetail] = useState(null)
 
-  const [sets, setSets] = useState([])
-  const [currentSetId, setCurrentSetId] = useState(null)
   const [health, setHealth] = useState(null)
   const [helpOpen, setHelpOpen] = useState(false)
-  const [setsOpen, setSetsOpen] = useState(false)
   const [toasts, setToasts] = useState([])
   const [density, setDensity] = useState(() =>
     readStored('pg-density', 'default', DENSITY_LEVELS.map((level) => level.value)),
@@ -491,10 +482,10 @@ export default function App() {
               aria-expanded={setsOpen}
               title="Open saved sets"
             >
-              <BookMarked size={14} className="mr-1.5 text-indigo-600 dark:text-indigo-400" />
+              <BookMarked size={14} className="mr-1.5 text-primary" />
               <span>Saved sets</span>
               {sets.length > 0 && (
-                <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-medium bg-primary/10 text-primary">
                   {sets.length}
                 </span>
               )}
@@ -665,11 +656,11 @@ export default function App() {
 
       {/* Saved Set Viewer Notification Banner */}
       {viewingSet && (
-        <div className="flex items-center justify-between gap-3 px-3.5 py-2 mb-2 rounded-lg bg-indigo-500/10 dark:bg-indigo-500/15 border border-indigo-500/25 shadow-xs flex-wrap">
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2 mb-2 rounded-lg bg-primary/10 dark:bg-primary/15 border border-primary/25 shadow-xs flex-wrap">
           <div className="flex items-center gap-2 min-w-0">
-            <BookMarked size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <BookMarked size={15} className="text-primary shrink-0" />
             <span className="text-xs font-medium text-ink truncate">
-              Viewing saved set: <strong className="font-semibold text-indigo-600 dark:text-indigo-400">“{viewingSet.name}”</strong>
+              Viewing saved set: <strong className="font-semibold text-primary">“{viewingSet.name}”</strong>
             </span>
             <Badge tone="info" className="text-[10px] py-0 px-1.5">
               {viewingSet.papers?.length} papers
@@ -692,7 +683,7 @@ export default function App() {
       {hasResults && (
         <section
           aria-label="Search results"
-          className="mt-2.5 p-2.5 sm:p-3 rounded-xl bg-indigo-50/25 dark:bg-slate-900/40 border border-indigo-200/70 dark:border-slate-800 shadow-xs space-y-2"
+          className="mt-2 p-2 sm:p-2.5 rounded-xl bg-primary/5 dark:bg-muted/40 border border-primary/20 dark:border-border shadow-xs space-y-1.5"
         >
           {/* Summary stats pill bar */}
           <SummaryBar glance={displayedGlance} meta={viewingSet ? null : meta} />
@@ -716,7 +707,7 @@ export default function App() {
                 aria-live="polite"
               >
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface/95 border border-rule-strong shadow-md text-xs font-medium text-ink">
-                  <LoaderCircle className="animate-spin text-indigo-500" size={14} />
+                  <LoaderCircle className="animate-spin text-primary" size={14} />
                   <span>Loading page {loadingTarget?.page || page}…</span>
                 </div>
               </div>

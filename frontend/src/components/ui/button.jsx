@@ -19,13 +19,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-xs border border-indigo-500/30 active:scale-[0.98]',
+          'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]',
         default:
           'bg-surface-raised/80 text-ink border border-rule-strong hover:bg-surface-hover hover:border-rule-hover active:scale-[0.98]',
         ghost:
           'text-ink-2 hover:bg-surface-raised/60 hover:text-ink border border-transparent active:scale-[0.98]',
         destructive:
-          'text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-500/10 active:scale-[0.98]',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 active:scale-[0.98]',
       },
       size: {
         sm: 'h-[30px] px-2.5 text-[12px] rounded-[6px]',
