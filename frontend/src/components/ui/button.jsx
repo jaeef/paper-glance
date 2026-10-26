@@ -21,7 +21,7 @@ const buttonVariants = cva(
         primary:
           'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]',
         default:
-          'bg-surface-raised/80 text-ink border border-rule-strong hover:bg-surface-hover hover:border-rule-hover active:scale-[0.98]',
+          'bg-surface-raised/80 text-ink border border-rule-strong hover:bg-surface-hover hover:border-primary/50 active:scale-[0.98]',
         ghost:
           'text-ink-2 hover:bg-surface-raised/60 hover:text-ink border border-transparent active:scale-[0.98]',
         destructive:

@@ -218,7 +218,7 @@ export default function PaperTable({ papers, selectedId, onSelect, index, densit
 
                   {paper.pdf_url && (
                     <a
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium text-primary bg-primary/10 hover:bg-primary/20 border border-primary/30 transition-colors"
                       href={paper.pdf_url}
                       target="_blank"
                       rel="noopener noreferrer"

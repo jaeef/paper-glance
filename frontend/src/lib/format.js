@@ -83,3 +83,4 @@ export function cleanMarkup(text) {
   }
   return clean.replace(/\s+/g, ' ').trim()
 }
+

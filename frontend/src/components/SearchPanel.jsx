@@ -117,7 +117,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
         <label htmlFor="topic" className="sr-only">
           Search topic
         </label>
-        <div className="relative flex-1 flex items-center min-w-[280px] h-[42px] bg-surface rounded-[8px] border border-rule-strong hover:border-rule-hover focus-within:border-indigo-500/70 focus-within:ring-2 focus-within:ring-indigo-500/20 shadow-xs transition-all duration-150">
+        <div className="relative flex-1 flex items-center min-w-[280px] h-[42px] bg-surface rounded-[8px] border border-rule-strong hover:border-rule-hover focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 shadow-xs transition-all duration-150">
           <Search className="h-[16px] w-[16px] text-ink-3 ml-3.5 shrink-0" aria-hidden="true" />
           <input
             id="topic"

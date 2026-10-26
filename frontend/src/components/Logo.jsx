@@ -21,7 +21,7 @@ export default function Logo({ size = 32, className = '' }) {
         width="28"
         height="28"
         rx="8"
-        className="fill-indigo-500/10 dark:fill-indigo-500/15"
+        className="fill-primary/10 dark:fill-primary/15"
       />
 
       {/* Back manuscript sheet */}
@@ -43,14 +43,14 @@ export default function Logo({ size = 32, className = '' }) {
         width="16"
         height="20"
         rx="2.5"
-        className="fill-surface stroke-indigo-600/50 dark:stroke-indigo-400/50"
+        className="fill-surface stroke-primary/60"
         strokeWidth="1.5"
       />
 
       {/* Folded corner indicator */}
       <path
         d="M21 5L25 9H22.5C21.67 9 21 8.33 21 7.5V5Z"
-        className="fill-indigo-600/20 dark:fill-indigo-400/25 stroke-indigo-600/50 dark:stroke-indigo-400/50"
+        className="fill-primary/25 stroke-primary/60"
         strokeWidth="1"
         strokeLinejoin="round"
       />
@@ -61,7 +61,7 @@ export default function Logo({ size = 32, className = '' }) {
         y1="9.5"
         x2="17.5"
         y2="9.5"
-        className="stroke-indigo-600/70 dark:stroke-indigo-400/70"
+        className="stroke-primary/80"
         strokeWidth="1.4"
         strokeLinecap="round"
       />
@@ -98,12 +98,12 @@ export default function Logo({ size = 32, className = '' }) {
         cx="21.5"
         cy="21.5"
         r="3.5"
-        className="fill-surface stroke-indigo-600 dark:stroke-indigo-400"
+        className="fill-surface stroke-primary"
         strokeWidth="1.5"
       />
       <path
         d="M24 24L26.5 26.5"
-        className="stroke-indigo-600 dark:stroke-indigo-400"
+        className="stroke-primary"
         strokeWidth="1.5"
         strokeLinecap="round"
       />

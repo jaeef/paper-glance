@@ -165,7 +165,7 @@ try {
   // 1 + 2: the search surface, both themes.
   for (const theme of ['dark', 'light']) {
     await goto(BASE)
-    await evaluate(`localStorage.setItem('theme', '${theme}'); document.documentElement.dataset.theme='${theme}'; true`)
+    await evaluate(`localStorage.setItem('theme', '${theme}'); document.documentElement.classList.toggle('dark', '${theme}' === 'dark'); true`)
     await new Promise((r) => setTimeout(r, 700))
     await shoot(`01-search-${theme}`)
 
@@ -201,7 +201,7 @@ try {
   // drawer, which is the same path a user takes -- no test-only hook needed.
   for (const theme of ['dark', 'light']) {
     await goto(BASE)
-    await evaluate(`localStorage.setItem('theme', '${theme}'); document.documentElement.dataset.theme='${theme}'; true`)
+    await evaluate(`localStorage.setItem('theme', '${theme}'); document.documentElement.classList.toggle('dark', '${theme}' === 'dark'); true`)
     await new Promise((r) => setTimeout(r, 400))
 
     const opened = await evaluate(`
@@ -246,7 +246,7 @@ try {
       console.log(`  skip results-${theme} -- set did not load (0 rows)`)
       continue
     }
-    await evaluate(`document.documentElement.dataset.theme='${theme}'; true`)
+    await evaluate(`document.documentElement.classList.toggle('dark', '${theme}' === 'dark'); true`)
     await new Promise((r) => setTimeout(r, 500))
     await shoot(`02-results-${theme}`)
 

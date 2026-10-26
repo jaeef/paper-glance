@@ -22,7 +22,7 @@ export function Skeleton({ className, ...props }) {
 }
 
 /** Full-width empty / error / no-results block. */
-export function EmptyState({ className, icon: Icon, title, children, action }) {
+export function EmptyState({ className, icon: Icon, title, children, action, examples, onPick }) {
   return (
     <div className={cn('py-6 px-4 text-center stack-fade', className)}>
       {Icon ? (
@@ -35,6 +35,20 @@ export function EmptyState({ className, icon: Icon, title, children, action }) {
       ) : null}
       <h3 className="text-sm font-semibold text-ink">{title}</h3>
       {children ? <p className="text-xs text-ink-3 max-w-[46ch] mx-auto mt-1 mb-2.5">{children}</p> : null}
+      {examples?.length ? (
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {examples.map((example) => (
+            <button
+              key={example.topic}
+              type="button"
+              onClick={() => onPick?.(example.topic)}
+              className="px-2.5 py-1 rounded-pill border border-rule bg-raised text-xs text-ink-3 hover:text-ink hover:border-rule-hover transition-colors duration-[var(--p-dur-micro)]"
+            >
+              {example.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {action ? <div className="mt-2.5">{action}</div> : null}
     </div>
   )

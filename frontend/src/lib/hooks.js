@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /** Measure an element's width. The glance strip needs real pixel width to lay
  *  out dots without distorting text the way a scaled viewBox would. */
@@ -66,6 +66,29 @@ export function useHotkeys(handlers, enabled = true) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled])
+}
+
+/** Track a CSS media query. Read through useSyncExternalStore so the first
+ *  paint already has the right answer and there is no stale-closure effect. */
+export function useMediaQuery(query) {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window === 'undefined' || !window.matchMedia) return () => {}
+      const media = window.matchMedia(query)
+      media.addEventListener('change', onChange)
+      return () => media.removeEventListener('change', onChange)
+    },
+    () => (typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia(query).matches
+      : false),
+    () => false,
+  )
+}
+
+/** True when the windowed table cannot fit. The table has a 620px minimum
+ *  width, so below 768px cards are the only readable layout. */
+export function useIsMobile() {
+  return useMediaQuery('(max-width: 767px)')
 }
 
 /** Polite live-region announcer. */

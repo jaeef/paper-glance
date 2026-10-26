@@ -10,9 +10,6 @@ import {
   HelpCircle,
   LayoutGrid,
   List,
-  Rows2,
-  Rows3,
-  Rows4,
 } from 'lucide-react'
 
 import {
@@ -26,7 +23,7 @@ import {
   exportUrl,
   ApiError,
 } from './api'
-import { useAnnouncer, useHotkeys } from './lib/hooks'
+import { useAnnouncer, useHotkeys, useIsMobile } from './lib/hooks'
 import { SOURCE_NAMES } from './lib/sources'
 
 import Logo from './components/Logo'
@@ -39,13 +36,17 @@ import SummaryBar from './components/SummaryBar'
 import GlanceStrip from './components/GlanceStrip'
 import PaperTable from './components/PaperTable'
 import PaperCards from './components/PaperCards'
+import PaperDetail from './components/PaperDetail'
 import Pagination from './components/Pagination'
+import SetPanel from './components/SetPanel'
 import { TonalBanner, Loading, EmptyState, HelpPanel } from './components/States'
 
-const DENSITY_LEVELS = [
-  { value: 'compact', label: 'Compact rows', icon: Rows4 },
-  { value: 'default', label: 'Default rows', icon: Rows3 },
-  { value: 'comfortable', label: 'Comfortable rows', icon: Rows2 },
+const EXAMPLE_TOPICS = [
+  { topic: 'machine learning', label: 'Machine learning' },
+  { topic: 'climate change adaptation', label: 'Climate adaptation' },
+  { topic: 'quantum computing', label: 'Quantum computing' },
+  { topic: 'CRISPR gene editing', label: 'CRISPR' },
+  { topic: 'neural networks', label: 'Neural networks' },
 ]
 
 function readStored(key, fallback, allowed = null) {
@@ -119,34 +120,32 @@ export default function App() {
   const [glance, setGlance] = useState(null)
   const [page, setPage] = useState(1)
 
+  // Separated saved set viewing so opening a set never destroys live search
+  const [viewingSet, setViewingSet] = useState(null)
+
   const [loading, setLoading] = useState(false)
   const [loadingTarget, setLoadingTarget] = useState(null)
   const [error, setError] = useState(null)
 
   const [selectedId, setSelectedId] = useState(null)
+  const [detail, setDetail] = useState(null)
 
+  const [sets, setSets] = useState([])
+  const [currentSetId, setCurrentSetId] = useState(null)
   const [health, setHealth] = useState(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [setsOpen, setSetsOpen] = useState(false)
   const [toasts, setToasts] = useState([])
-  const [density, setDensity] = useState(() =>
-    readStored('pg-density', 'default', DENSITY_LEVELS.map((level) => level.value)),
-  )
   const [view, setView] = useState(() => readStored('pg-view', 'table', ['table', 'cards']))
+  const isMobile = useIsMobile()
+  // Mobile forces cards at render time. The stored preference is untouched, so
+  // a narrow window never overwrites the desktop choice.
+  const effectiveView = isMobile ? 'cards' : view
 
   const [announcement, announce] = useAnnouncer()
   const topicRef = useRef(null)
   const requestId = useRef(0)
   const pageCacheRef = useRef(new Map())
-
-  // The CSS density tokens and the table/card surfaces read the same value.
-  useEffect(() => {
-    document.documentElement.dataset.density = density
-    try {
-      window.localStorage.setItem('pg-density', density)
-    } catch {
-      /* private mode / quota */
-    }
-  }, [density])
 
   useEffect(() => {
     try {
@@ -464,12 +463,7 @@ export default function App() {
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5">
             <Logo size={28} className="shrink-0" />
-            <div className="flex items-center gap-1.5">
-              <h1 className="text-lg font-bold tracking-tight text-ink">Paper Glance</h1>
-              <Badge tone="info" className="text-[10px] py-0 px-1.5 font-medium">
-                v2.0
-              </Badge>
-            </div>
+            <h1 className="text-lg font-bold tracking-tight text-ink">Paper Glance</h1>
           </div>
 
           <div className="flex items-center gap-2">
@@ -492,41 +486,24 @@ export default function App() {
             </Button>
 
             <div className="hidden md:flex items-center gap-0.5 rounded-md border border-rule bg-raised/60 p-0.5">
-              {DENSITY_LEVELS.map(({ value, label, icon: Icon }) => (
-                <Button
-                  key={value}
-                  variant={density === value ? 'default' : 'ghost'}
-                  size="icon"
-                  onClick={() => setDensity(value)}
-                  className="h-7 w-7 rounded-[5px]"
-                  aria-label={label}
-                  aria-pressed={density === value}
-                  title={label}
-                >
-                  <Icon size={14} aria-hidden="true" />
-                </Button>
-              ))}
-            </div>
-
-            <div className="hidden sm:flex items-center gap-0.5 rounded-md border border-rule bg-raised/60 p-0.5">
               <Button
-                variant={view === 'table' ? 'default' : 'ghost'}
+                variant={effectiveView === 'table' ? 'default' : 'ghost'}
                 size="icon"
                 onClick={() => setView('table')}
                 className="h-7 w-7 rounded-[5px]"
                 aria-label="Table view"
-                aria-pressed={view === 'table'}
+                aria-pressed={effectiveView === 'table'}
                 title="Table view"
               >
                 <List size={14} aria-hidden="true" />
               </Button>
               <Button
-                variant={view === 'cards' ? 'default' : 'ghost'}
+                variant={effectiveView === 'cards' ? 'default' : 'ghost'}
                 size="icon"
                 onClick={() => setView('cards')}
                 className="h-7 w-7 rounded-[5px]"
                 aria-label="Card view"
-                aria-pressed={view === 'cards'}
+                aria-pressed={effectiveView === 'cards'}
                 title="Card view"
               >
                 <LayoutGrid size={14} aria-hidden="true" />
@@ -609,7 +586,7 @@ export default function App() {
 
       {/* Help Panel */}
       {helpOpen && (
-        <div className="mb-4">
+        <div className="mb-2.5">
           <HelpPanel health={health} onClose={() => setHelpOpen(false)} />
         </div>
       )}
@@ -617,7 +594,17 @@ export default function App() {
       {isInitialSearch && <Loading />}
 
       {!loading && !error && !hasResults && (
-        <EmptyState title="Search across seven free sources" icon={SearchX}>
+        <EmptyState
+          title="Search across seven free sources"
+          icon={SearchX}
+          examples={EXAMPLE_TOPICS}
+          onPick={(topic) => {
+            const next = { ...EMPTY_DRAFT, topic }
+            setDraft(next)
+            setActiveParams(next)
+            runSearch(1, next)
+          }}
+        >
           Search academic papers you can read for free, then see at a glance which fields they
           belong to and when they appeared. Type a topic above and press Search.
         </EmptyState>
@@ -713,11 +700,10 @@ export default function App() {
               </div>
             )}
 
-            {view === 'cards' ? (
+            {effectiveView === 'cards' ? (
               <PaperCards
                 papers={displayedPapers}
                 selectedId={selectedId}
-                density={density}
                 onSelect={(p) => {
                   setSelectedId(p.id)
                   setDetail(p)
@@ -731,7 +717,6 @@ export default function App() {
               <PaperTable
                 papers={displayedPapers}
                 selectedId={selectedId}
-                density={density}
                 onSelect={(p) => {
                   setSelectedId(p.id)
                   setDetail(p)

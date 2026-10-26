@@ -1,4 +1,4 @@
-import { SearchX, TriangleAlert, XCircle, Info, CheckCircle2 } from 'lucide-react'
+import { SearchX, TriangleAlert, XCircle, Info, CheckCircle2, X } from 'lucide-react'
 
 import { Skeleton, EmptyState, Banner } from './ui/feedback'
 
@@ -32,83 +32,79 @@ export function Loading({ rows = 6 }) {
 
 export { EmptyState }
 
-/** Short answers to the questions a new user actually asks. */
+const HELP_KEYS = [
+  { keys: ['/'], sep: '', label: 'Focus search' },
+  { keys: ['Ctrl', 'K'], sep: '+', label: 'Command palette' },
+  { keys: ['j', 'k'], sep: '/', label: 'Next / previous paper' },
+  { keys: ['Enter'], sep: '', label: 'Open paper' },
+  { keys: ['Esc'], sep: '', label: 'Close' },
+  { keys: ['?'], sep: '', label: 'Toggle help' },
+]
+
+/** Answers to the two questions a new user actually asks: what can I press,
+ *  and where does the data come from. One screen, no prose. */
 export function HelpPanel({ onClose, health }) {
   const sources = health?.sources || []
-  const helpers = health?.helpers || []
 
   return (
-    <div className="bg-surface border border-rule rounded-lg p-5 stack-fade">
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <h2 className="text-lg font-semibold">Help</h2>
+    <div className="bg-surface border border-rule rounded-lg px-3.5 py-3 stack-fade">
+      <div className="flex items-center justify-between gap-3 mb-2.5">
+        <h2 className="text-sm font-semibold text-ink">Help</h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close help"
-          className="text-ink-3 hover:text-ink transition-colors duration-[var(--p-dur-micro)] text-xl leading-none px-1.5 py-0.5 rounded-xs"
+          className="grid place-items-center size-6 rounded-xs text-ink-3 hover:text-ink hover:bg-raised transition-colors duration-[var(--p-dur-micro)]"
         >
-          ×
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        {/* Keyboard Shortcuts */}
-        <section className="p-3.5 rounded-lg bg-surface-raised/40 border border-rule">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink mb-2">
-            Keyboard Shortcuts
-          </h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 items-center m-0">
-            <dt><kbd className="kbd">/</kbd></dt>
-            <dd className="m-0 text-ink-2">Focus search bar</dd>
-            <dt><kbd className="kbd">Ctrl</kbd>+<kbd className="kbd">K</kbd></dt>
-            <dd className="m-0 text-ink-2">Command palette</dd>
-            <dt><kbd className="kbd">j</kbd> / <kbd className="kbd">k</kbd></dt>
-            <dd className="m-0 text-ink-2">Next / previous paper</dd>
-            <dt><kbd className="kbd">Enter</kbd></dt>
-            <dd className="m-0 text-ink-2">Open paper details</dd>
-            <dt><kbd className="kbd">Esc</kbd></dt>
-            <dd className="m-0 text-ink-2">Close drawer or help</dd>
-            <dt><kbd className="kbd">?</kbd></dt>
-            <dd className="m-0 text-ink-2">Toggle this help</dd>
-          </dl>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
+        <section aria-label="Keyboard shortcuts">
+          <h3 className="micro mb-1.5">Keys</h3>
+          <ul className="m-0 p-0 list-none grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-1">
+            {HELP_KEYS.map(({ keys, sep, label }) => (
+              <li key={label} className="contents">
+                <span className="whitespace-nowrap">
+                  {keys.map((key, i) => (
+                    <span key={key}>
+                      {i > 0 ? <span className="text-ink-3 mx-0.5">{sep}</span> : null}
+                      <kbd className="kbd">{key}</kbd>
+                    </span>
+                  ))}
+                </span>
+                <span className="text-ink-2">{label}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
-        {/* Sources & Capabilities */}
-        <section className="p-3.5 rounded-lg bg-surface-raised/40 border border-rule flex flex-col justify-between">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink mb-2">
-              Sources & Data
-            </h3>
-            <div className="flex flex-col gap-1.5 mb-2.5">
-              {sources.map((source) => (
-                <div
-                  key={source.id}
-                  className="rounded bg-surface border border-rule px-2 py-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-ink-2">
-                      {source.position}. {source.name}
-                    </span>
-                    <span className="text-[10px] text-ink-3 whitespace-nowrap">
-                      {source.pdfs ? 'direct PDFs' : 'no direct PDFs'}
-                      {' · '}
-                      {source.metered ? 'metered' : 'unmetered'}
-                    </span>
-                  </div>
-                  {source.note ? (
-                    <p className="text-[11px] text-ink-3 mt-0.5 leading-snug">{source.note}</p>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-            <p className="text-ink-3 leading-relaxed">
-              Enriched with Crossref citations (DOI and exact-title matching), Semantic Scholar metadata, and direct PDF downloads.
-            </p>
-          </div>
-
-          <div className="pt-2 border-t border-rule mt-2 text-ink-3">
-            Export saved sets anytime as BibTeX, RIS, CSV, or Markdown.
-          </div>
+        <section aria-label="Sources">
+          <h3 className="micro mb-1">Sources{sources.length ? ` · ${sources.length}` : ''}</h3>
+          {sources.length === 0 ? (
+            <p className="text-[11px] text-ink-3">Source status unavailable.</p>
+          ) : (
+            <>
+              <p className="text-[11px] leading-snug text-ink-2">
+                {sources.map((source, i) => (
+                  <span
+                    key={source.id}
+                    title={[source.note, source.metered ? 'metered' : 'unmetered']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  >
+                    {i > 0 ? <span className="text-ink-3"> · </span> : null}
+                    {source.name}
+                  </span>
+                ))}
+              </p>
+              <p className="text-[11px] leading-snug text-ink-3 mt-1">
+                {sources.every((source) => source.pdfs) ? 'All direct PDF. ' : ''}
+                Counts from Crossref and Semantic Scholar. Export: BibTeX, RIS, CSV, MD.
+              </p>
+            </>
+          )}
         </section>
       </div>
     </div>

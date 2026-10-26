@@ -74,9 +74,21 @@
 
 .dark {
   color-scheme: dark;
-  --ink-2: var(--muted-foreground);
+  /* Dark needs a stronger ink step than light: 72% foreground on a near-black
+     canvas collapses into one grey. */
+  --ink-2: color-mix(in srgb, var(--foreground) 84%, var(--muted-foreground));
   --ink-3: var(--muted-foreground);
   --accent-ink: var(--primary);
+
+  /* Three visible rule steps so panels, inputs and hover states are
+     distinguishable without relying on colour alone. */
+  --rule-strong: color-mix(in srgb, var(--border) 72%, var(--muted-foreground));
+  --rule-hover: var(--primary);
+  --accent-wash: color-mix(in srgb, var(--primary) 16%, transparent);
+
+  --elev-pop: 0 10px 28px -10px rgb(0 0 0 / 0.85);
+  --elev-overlay: 0 18px 52px -14px rgb(0 0 0 / 0.9);
+  --scrim: rgb(3 6 9 / 0.78);
 }
 
 /* ---------- Density cycle ---------- */

@@ -138,6 +138,15 @@
   body {
     margin: 0;
     background: var(--canvas);
+    /* One hue at very low strength so a flat dark canvas does not read as
+       unstyled. Token-driven: it re-tints when the brand colour changes. */
+    background-image: radial-gradient(
+      80% 55% at 50% -12%,
+      color-mix(in srgb, var(--primary) 10%, transparent),
+      transparent 72%
+    );
+    background-attachment: fixed;
+    background-repeat: no-repeat;
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: var(--p-font-md);
@@ -227,6 +236,27 @@
     background: var(--rule);
     height: 1px;
     width: 100%;
+  }
+
+  /* Keyboard-only: parked off-screen until focused, so pointer users never
+     see it and screen readers can jump past the header. */
+  .skip-link {
+    position: fixed;
+    top: -4rem;
+    left: 0.75rem;
+    z-index: 60;
+    padding: 0.4rem 0.75rem;
+    border-radius: var(--p-radius-sm);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: var(--p-font-sm);
+    font-weight: 600;
+    text-decoration: none;
+    transition: top var(--p-dur-move) var(--p-ease-move);
+  }
+
+  .skip-link:focus-visible {
+    top: 0.75rem;
   }
 }
 

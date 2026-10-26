@@ -119,38 +119,41 @@
 }
 
 .dark {
-  --background: rgb(0, 0, 0);
-  --foreground: rgb(255, 255, 255);
-  --card: rgb(9, 9, 9);
-  --card-foreground: rgb(255, 255, 255);
-  --popover: rgb(18, 18, 18);
-  --popover-foreground: rgb(255, 255, 255);
-  --primary: rgb(255, 255, 255);
-  --primary-foreground: rgb(0, 0, 0);
-  --secondary: rgb(34, 34, 34);
-  --secondary-foreground: rgb(255, 255, 255);
-  --muted: rgb(29, 29, 29);
-  --muted-foreground: rgb(164, 164, 164);
-  --accent: rgb(51, 51, 51);
-  --accent-foreground: rgb(255, 255, 255);
-  --destructive: rgb(255, 91, 91);
-  --destructive-foreground: rgb(0, 0, 0);
-  --border: rgb(36, 36, 36);
-  --input: rgb(51, 51, 51);
-  --ring: rgb(164, 164, 164);
-  --chart-1: rgb(255, 174, 4);
-  --chart-2: rgb(38, 113, 244);
-  --chart-3: rgb(116, 116, 116);
-  --chart-4: rgb(82, 82, 82);
-  --chart-5: rgb(228, 228, 228);
-  --sidebar: rgb(18, 18, 18);
-  --sidebar-foreground: rgb(255, 255, 255);
-  --sidebar-primary: rgb(255, 255, 255);
-  --sidebar-primary-foreground: rgb(0, 0, 0);
-  --sidebar-accent: rgb(51, 51, 51);
-  --sidebar-accent-foreground: rgb(255, 255, 255);
-  --sidebar-border: rgb(51, 51, 51);
-  --sidebar-ring: rgb(164, 164, 164);
+  /* Deep slate canvas + emerald accent. Pure black with pure white accents
+     read as "unstyled": every surface step and every accent has to carry a
+     hue and a light step to stay legible for a whole session. */
+  --background: rgb(7, 10, 14);
+  --foreground: rgb(232, 238, 241);
+  --card: rgb(16, 22, 27);
+  --card-foreground: rgb(232, 238, 241);
+  --popover: rgb(20, 27, 33);
+  --popover-foreground: rgb(232, 238, 241);
+  --primary: rgb(45, 212, 168);
+  --primary-foreground: rgb(3, 14, 11);
+  --secondary: rgb(29, 37, 44);
+  --secondary-foreground: rgb(232, 238, 241);
+  --muted: rgb(21, 28, 34);
+  --muted-foreground: rgb(150, 163, 173);
+  --accent: rgb(38, 48, 57);
+  --accent-foreground: rgb(240, 244, 246);
+  --destructive: rgb(255, 107, 107);
+  --destructive-foreground: rgb(12, 6, 6);
+  --border: rgb(44, 56, 66);
+  --input: rgb(56, 69, 80);
+  --ring: rgb(45, 212, 168);
+  --chart-1: rgb(247, 178, 71);
+  --chart-2: rgb(96, 165, 250);
+  --chart-3: rgb(167, 180, 190);
+  --chart-4: rgb(96, 108, 118);
+  --chart-5: rgb(226, 232, 236);
+  --sidebar: rgb(19, 25, 31);
+  --sidebar-foreground: rgb(232, 238, 241);
+  --sidebar-primary: rgb(45, 212, 168);
+  --sidebar-primary-foreground: rgb(3, 14, 11);
+  --sidebar-accent: rgb(34, 43, 51);
+  --sidebar-accent-foreground: rgb(240, 244, 246);
+  --sidebar-border: rgb(34, 43, 51);
+  --sidebar-ring: rgb(45, 212, 168);
 
   /* Cluster palette (dark variants) */
   --p-cluster-1: #e69f00;

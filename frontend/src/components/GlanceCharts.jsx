@@ -12,9 +12,11 @@ import { fmtCompact, fmtInt } from '../lib/format'
  */
 
 const tooltipStyle = {
-  background: 'var(--surface-active)',
+  background: 'var(--popover)',
   border: '1px solid var(--rule-strong)',
   borderRadius: 'var(--radius-md)',
+  boxShadow: 'var(--elev-pop)',
+  color: 'var(--foreground)',
   fontSize: 12,
   padding: '6px 10px',
 }
@@ -76,7 +78,7 @@ export default function GlanceCharts({ rows, papers }) {
             <Tooltip
               contentStyle={tooltipStyle}
               itemStyle={{ color: 'var(--ink-2)' }}
-              labelStyle={{ color: 'var(--ink)' }}
+              labelStyle={{ color: 'var(--foreground)', fontWeight: 600 }}
               cursor={{ fill: 'var(--accent-wash)' }}
               formatter={(v) => fmtInt(v)}
             />
@@ -117,7 +119,7 @@ export default function GlanceCharts({ rows, papers }) {
             <Tooltip
               contentStyle={tooltipStyle}
               itemStyle={{ color: 'var(--ink-2)' }}
-              labelStyle={{ color: 'var(--ink)' }}
+              labelStyle={{ color: 'var(--foreground)', fontWeight: 600 }}
               cursor={{ stroke: 'var(--rule-strong)' }}
               formatter={(v) => fmtCompact(v)}
             />

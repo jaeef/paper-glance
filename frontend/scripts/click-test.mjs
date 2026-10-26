@@ -290,34 +290,23 @@ try {
       const closed = await evaluate('!document.querySelector(\'[role="dialog"]\')')
       check('Escape closes the dialog', closed === true)
 
-      // Density and view controls are product features, not decoration. Assert
-      // they are reachable and actually change the rendered surface.
-      const densityHeights = {}
-      for (const label of ['Compact rows', 'Default rows', 'Comfortable rows']) {
-        const clicked = await evaluate(`
-          (() => {
-            const btn = document.querySelector('button[aria-label="${label}"]');
-            if (!btn) return false;
-            btn.click();
-            return true;
-          })()
-        `)
-        await new Promise((r) => setTimeout(r, 350))
-        densityHeights[label] = clicked
-          ? await evaluate(`
-              (() => {
-                const rows = [...document.querySelectorAll('[data-paper]')];
-                return rows.length ? Math.max(...rows.map(r => r.getBoundingClientRect().height)) : 0;
-              })()
-            `)
-          : 0
-      }
+      // Row density is fixed at the default. The toggles were removed as noise,
+      // so assert the rows still render at the default height and that no dead
+      // "… rows" controls remain in the header.
+      const rowDensity = await evaluate(`
+        (() => {
+          const rows = [...document.querySelectorAll('[data-paper]')];
+          const tallest = rows.length
+            ? Math.max(...rows.map(r => r.getBoundingClientRect().height))
+            : 0;
+          const toggles = document.querySelectorAll('button[aria-label$=" rows"]').length;
+          return { tallest, toggles };
+        })()
+      `)
       check(
-        'density controls resize rows',
-        densityHeights['Compact rows'] > 0 &&
-          densityHeights['Compact rows'] < densityHeights['Default rows'] &&
-          densityHeights['Default rows'] < densityHeights['Comfortable rows'],
-        JSON.stringify(densityHeights),
+        'rows render at the default height',
+        rowDensity.tallest > 40 && rowDensity.toggles === 0,
+        JSON.stringify(rowDensity),
       )
 
       const cardViewClicked = await evaluate(`

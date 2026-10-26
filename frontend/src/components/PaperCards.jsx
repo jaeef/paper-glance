@@ -27,7 +27,7 @@ export default function PaperCards({ papers, selectedId, onSelect, density = 'de
   const lines = ABSTRACT_LINES[density] || ABSTRACT_LINES.default
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-3 items-start">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] auto-rows-fr gap-3">
       {papers.map((paper, i) => {
         const venue = venueLine(paper)
         const doi = doiOf(paper)
@@ -54,9 +54,15 @@ export default function PaperCards({ papers, selectedId, onSelect, density = 'de
           >
             <div className="flex items-start justify-between gap-2.5">
               <h3
-                className={`flex-1 font-medium leading-snug break-words ${
+                className={`flex-1 font-medium leading-snug break-words overflow-hidden ${
                   density === 'comfortable' ? 'text-lg' : 'text-md'
                 } ${paper.is_retracted ? 'line-through text-ink-3' : 'text-ink'}`}
+                style={{
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 2,
+                  minHeight: '2.5em',
+                }}
               >
                 {cleanMarkup(paper.title) || 'Untitled'}
               </h3>
@@ -78,13 +84,19 @@ export default function PaperCards({ papers, selectedId, onSelect, density = 'de
                   display: '-webkit-box',
                   WebkitBoxOrient: 'vertical',
                   WebkitLineClamp: lines,
+                  minHeight: `${(lines * 1.55).toFixed(2)}em`,
                 }}
                 title={clampText(paper.abstract, 400)}
               >
                 {clampLines(paper.abstract, lines)}
               </p>
             ) : (
-              <p className="text-xs italic text-ink-3">No abstract available.</p>
+              <p
+                className="text-xs italic text-ink-3"
+                style={{ minHeight: `${(lines * 1.55).toFixed(2)}em` }}
+              >
+                No abstract available.
+              </p>
             )}
 
             <div className="flex gap-4 text-xs text-ink-2 tnum">

@@ -52,7 +52,7 @@ export default function SetPanel({
         <div className="px-5 pt-5 pb-4 border-b border-rule pr-14 shrink-0">
           <DialogHeader className="mb-0">
             <DialogTitle className="flex items-center gap-2 text-lg">
-              <BookMarked size={17} className="text-indigo-600 dark:text-indigo-400" />
+              <BookMarked size={17} className="text-primary" />
               Saved literature sets
               {sets.length > 0 && (
                 <Badge tone="info" className="text-[11px] py-0 px-1.5 font-medium">
@@ -72,7 +72,7 @@ export default function SetPanel({
               Save current results
             </label>
             <div className="flex gap-2 flex-col sm:flex-row">
-              <div className="relative flex-1 flex items-center min-w-0 h-9 bg-surface rounded-md border border-rule-strong hover:border-rule-hover focus-within:border-indigo-500/70 focus-within:ring-2 focus-within:ring-indigo-500/20 shadow-xs transition-all duration-150">
+              <div className="relative flex-1 flex items-center min-w-0 h-9 bg-surface rounded-md border border-rule-strong hover:border-rule-hover focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 shadow-xs transition-all duration-150">
                 <BookmarkPlus className="h-[15px] w-[15px] text-ink-3 ml-3 shrink-0" aria-hidden="true" />
                 <input
                   id="set-name"
@@ -138,7 +138,7 @@ export default function SetPanel({
                   key={set.id}
                   className={`rounded-lg border px-3 py-2.5 transition-all duration-150 ${
                     currentSetId === set.id
-                      ? 'border-indigo-500/40 bg-indigo-500/5 dark:bg-indigo-500/10 shadow-xs'
+                      ? 'border-primary/40 bg-primary/5 dark:bg-primary/10 shadow-xs'
                       : 'border-rule bg-surface/70 hover:bg-surface hover:border-rule-strong'
                   }`}
                 >

@@ -24,6 +24,16 @@ if errorlevel 1 (
   pause & exit /b 1
 )
 
+REM curl does every readiness probe below. Without it the script cannot tell
+REM a live server from a dead one, so fail here instead of after two 80s waits.
+where curl >nul 2>nul
+if errorlevel 1 (
+  echo   ERROR: curl not found on PATH.
+  echo          It ships with Windows 10 1803 and newer, where it lives in
+  echo          C:\Windows\System32\curl.exe.
+  pause & exit /b 1
+)
+
 set "NPM="
 for /f "delims=" %%i in ('where npm.cmd 2^>nul') do if not defined NPM set "NPM=%%i"
 if not defined NPM for /f "delims=" %%i in ('where npm 2^>nul') do if not defined NPM set "NPM=%%i"
@@ -63,6 +73,42 @@ if "%HAVE_UI%"=="0" (
   )
 )
 
+REM ---------- refuse to double-start ----------
+REM The waits below can only prove that something answers on the port. A stale
+REM instance from an earlier session answers just as well as the one this
+REM script would have started, so a second double-click used to report success
+REM and then open the old build while the new backend died on "address already
+REM in use". Detect the live pair before starting anything.
+set "API_UP=0"
+for /f "delims=" %%l in ('curl -s --max-time 3 "%API%/api/health" 2^>nul ^| findstr /c:"status"') do set "API_UP=1"
+set "UI_UP=0"
+REM Match the app's own mount point, not just any 200. A foreign server holding
+REM 5173 must not be mistaken for a running Paper Glance.
+for /f "delims=" %%l in ('curl -s --max-time 3 "%UI%/" 2^>nul ^| findstr /r "id=.root."') do set "UI_UP=1"
+set "UI_PORT=0"
+curl -s --max-time 3 -o NUL "%UI%/" 2>nul
+if not errorlevel 1 set "UI_PORT=1"
+
+if "!API_UP!!UI_UP!"=="11" (
+  echo   Already running.  Opening %UI%
+  start "" "%UI%"
+  echo.
+  pause
+  exit /b 0
+)
+if "!UI_PORT!"=="1" (
+  echo   ERROR: %UI% is already in use.
+  echo          Close whichever window holds it -- a previous Paper Glance
+  echo          run or another dev server -- then start this again.
+  echo.
+  pause & exit /b 1
+)
+
+if "!API_UP!"=="1" (
+  echo   API already running on %API% -- reusing it.
+  goto :api_ready
+)
+
 REM ---------- start backend ----------
 echo   Starting API on %API% ...
 start "Paper Glance API" cmd /k "cd /d "%ROOT%backend" && python -m uvicorn app.main:app --host 127.0.0.1 --port 8000"
@@ -72,8 +118,9 @@ echo   Waiting for the API...
 set "API_UP=0"
 for /l %%i in (1,1,40) do (
   if "!API_UP!"=="0" (
-    curl -s -o NUL -w "" "%API%/api/health" 2>nul
-    if not errorlevel 1 (
+    set "CODE="
+    for /f %%c in ('curl -s --max-time 2 -o NUL -w "%%{http_code}" "%API%/api/health" 2^>nul') do set "CODE=%%c"
+    if "!CODE!"=="200" (
       set "API_UP=1"
     ) else (
       ping -n 2 127.0.0.1 >nul
@@ -85,6 +132,7 @@ if "!API_UP!"=="0" (
   echo            Check the "Paper Glance API" window for errors.
   echo.
 )
+:api_ready
 
 REM ---------- start frontend ----------
 if "%HAVE_UI%"=="1" (
@@ -95,8 +143,9 @@ if "%HAVE_UI%"=="1" (
   set "UI_UP=0"
   for /l %%i in (1,1,40) do (
     if "!UI_UP!"=="0" (
-      curl -s -o NUL -w "" "%UI%/" 2>nul
-      if not errorlevel 1 (
+      set "HIT="
+      for /f "delims=" %%m in ('curl -s --max-time 2 "%UI%/" 2^>nul ^| findstr /r "id=.root."') do set "HIT=1"
+      if defined HIT (
         set "UI_UP=1"
       ) else (
         ping -n 2 127.0.0.1 >nul
@@ -120,6 +169,10 @@ if "%HAVE_UI%"=="1" (
 )
 
 echo.
-echo   Close the two console windows to stop.
+if "%HAVE_UI%"=="1" (
+  echo   Close the two console windows to stop.
+) else (
+  echo   Close the console window to stop.
+)
 echo.
 pause
