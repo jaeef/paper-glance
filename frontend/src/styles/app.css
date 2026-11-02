@@ -85,7 +85,6 @@
   /* fonts */
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
 
   /* radius */
   --radius-xs: var(--p-radius-xs);
@@ -269,6 +268,12 @@
 
   .stack-fade {
     animation: stack-fade var(--p-dur-overlay) var(--p-ease-fade);
+  }
+
+  .dot:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 50%;
   }
 }
 

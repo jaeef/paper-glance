@@ -29,3 +29,6 @@ frontend/shots*/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local planning docs (not pushed)
+docs/

@@ -43,7 +43,7 @@ export default function SummaryBar({ glance, meta }) {
       </span>
 
       <Badge tone="warn" className="px-2 py-0.5">
-        {fmtCompact(glance.total_citations)} citations
+        {glance.papers_with_citations === 0 ? DASH : fmtCompact(glance.total_citations)} citations
       </Badge>
 
       <Badge tone="violet" className="px-2 py-0.5">

@@ -1,187 +1,176 @@
-# Paper Glance
-
 <p align="center">
-  <img src="frontend/public/logo.svg" alt="Paper Glance logo" width="64" height="64" />
+  <img src="frontend/public/logo.svg" alt="Paper Glance" width="56" height="56">
 </p>
 
-Search academic papers you can read for free, then see at a glance which fields they belong to and when they appeared.
+<h1 align="center">Paper Glance</h1>
 
-No account. No API key. No cost. Seven free sources queried at once.
+<p align="center">
+  <strong>Search seven scholarly indexes in one query, then see the shape of the set.</strong>
+</p>
 
-![7 keyless sources](https://img.shields.io/badge/sources-7_keyless-34d399) ![107 backend tests passing](https://img.shields.io/badge/backend%20tests-107%20passing-818cf8)
+<p align="center">
+  <code>arXiv</code> &nbsp; <code>HAL</code> &nbsp; <code>OpenAIRE</code> &nbsp;
+  <code>OpenReview</code> &nbsp; <code>INSPIRE HEP</code> &nbsp;
+  <code>Europe PMC</code> &nbsp; <code>DOAJ</code>
+</p>
 
-## Contents
+<p align="center">
+  queried in parallel &nbsp;→&nbsp; duplicates collapsed &nbsp;→&nbsp;<br>
+  one table you can sort, filter, save, and export
+</p>
 
-- [Requirements](#requirements)
-- [Quick start](#quick-start)
-- [Configuration](#configuration)
-- [Features](#features)
-- [Sources](#sources)
-- [Data rules](#data-rules)
-- [Project structure](#project-structure)
-- [Design](#design)
-- [Testing](#testing)
-- [Constraints](#constraints)
-- [Troubleshooting](#troubleshooting)
-- [License](#license)
+<p align="center">
+  <img alt="0 API keys" src="https://img.shields.io/badge/API_keys-NO-A85620?style=for-the-badge">
+  <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/Python-3.10%2B-306998?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="Node 20.19 or newer" src="https://img.shields.io/badge/Node-20.19%2B-3C873A?style=for-the-badge&logo=nodedotjs&logoColor=white">
+</p>
 
-## Requirements
 
-- Python 3.10+
-- Node.js 18+ and npm
-- Windows, macOS, or Linux. `start.bat` is a Windows convenience.
-- No account, API key, or paid service is required.
+---
+
+## Why this exists
+
+Keyword search is the easy part. arXiv, PubMed, and Scholar all do it. The hard part starts when you have forty papers and need to know what you are holding: which subfields they cover, which years they cluster in, which five papers the rest of the field cites, and which ones are open access so you can actually read them.
+
+That view is missing from the tools that already work: graph explorers are built for walking citations from one paper to the next, not for comparing a cohort you assembled. I could not find a free tool that builds a set across several indexes and then shows its shape without an account.
+
+So Paper Glance does four things and stops:
+
+- **Fetch once.** One query hits seven free indexes in parallel and merges the duplicates into single rows.
+- **Show the set.** A sortable table, plus a timeline of subfields against years with citation weight, so the field's arc is visible before you read a single abstract.
+- **Keep the shortlist.** Save a set, reopen it later, export it as BibTeX, RIS, CSV, or Markdown.
+- **Stay on your machine.** No account, no key, no upload. Your reading history is a file on your disk.
+
+It is built for one researcher on one laptop, not a team workspace.
 
 ## Quick start
 
 Windows:
 
-```bash
+```bat
 start.bat
 ```
 
-Any platform:
+Manual setup:
 
 ```bash
-# Backend
-cd backend
-pip install -r requirements.txt
-python -m uvicorn app.main:app --port 8000
-
-# Frontend
-cd frontend
-npm install
-npm run dev
+python -m pip install -r backend/requirements.txt
+cd frontend && npm ci
 ```
 
-Open http://localhost:5173, type a topic, press Search.
+Then start FastAPI from `backend/` with `python -m uvicorn app.main:app --port 8000`
+and Vite from `frontend/` with `npm run dev`. Open http://localhost:5173.
 
-For a single-server setup, run `npm run build`; uvicorn will also serve `frontend/dist/`.
+## How it works
 
-## Configuration
-
-Optional. Copy the example file and edit it:
-
-```bash
-cp backend/.env.example backend/.env       # macOS / Linux
-copy backend\.env.example backend\.env     # Windows
+```text
+browser
+  └─ Vite dev server :5173 ──── /api proxy ────▶ FastAPI :8000
+                                                  ├─ 7 source clients, queried in parallel
+                                                  ├─ enrichment: Crossref, Semantic Scholar
+                                                  ├─ disk cache    backend/data/cache
+                                                  └─ JSON store    backend/data/sets
 ```
 
-`CONTACT_EMAIL` is the only setting. It adds a real contact address to upstream request headers. It is not an account or key, and the app works without it. `backend/.env` is ignored by git.
+The frontend is a single page React app. Search requests fan out to all enabled sources with `httpx.AsyncClient`, results are deduplicated by DOI, arXiv ID, and normalized title, then merged so missing fields are filled from the duplicate record. The table shows one page from the snapshot; the glance summary and timeline use the merged snapshot accumulated for the query. A citation count that already exists is never overwritten.
 
-All runtime state, including saved sets and the response cache, lives under `backend/data/` and is ignored by git.
+Raw query snapshots are cached on disk for a day. A repeated search returns in under a second and does not touch the network; pagination slices the same globally deduplicated snapshot instead of repeating every source search. Background prefetch is opt-in with `PAPER_GLANCE_PREFETCH=1`.
 
-## Features
-
-- **Find** — topic search across seven sources at once. Year range, paper type, sort, 10-100 results per page. One toggle for papers with a downloadable PDF.
-- **Glance** — cluster timeline chart: one row per research field, x-axis is publication year, dot size is citation count.
-- **Triage** — sortable table or card view: title, authors, abstract, venue, year, citations.
-- **Keep** — save result sets from the header drawer, reopen them, export BibTeX, RIS, CSV, or Markdown.
-- **Read** — direct free PDF links, free ar5iv HTML for arXiv papers, publisher pages for open-access journals. Copy DOI or abstract.
-- **Keyboard** — `/` search, `j`/`k` move, `Enter` open, `Esc` close, `?` help.
+If a source fails, the other sources still return. The failure is named in `meta.fallback_reason` instead of being silently dropped.
 
 ## Sources
 
-All seven are free, keyless, and unmetered. Queried in parallel and merged.
+All seven are free, keyless, and unmetered.
 
-| # | Source | Direct PDFs | Good for |
+| # | Source | Direct PDF | Best for |
 | --- | --- | --- | --- |
 | 1 | OpenAIRE | mostly | Broadest aggregator |
-| 2 | OpenReview | yes | ML conference and workshop papers; ICLR, NeurIPS, ICML |
-| 3 | HAL | yes | Author-deposited PDFs; CS/ML, European research |
-| 4 | arXiv | yes | Preprints; every paper has a free PDF |
-| 5 | INSPIRE-HEP | yes | Physics and astronomy; native citation counts and arXiv PDFs |
-| 6 | Europe PMC | yes | Life sciences and biomedical ML; native citation counts |
-| 7 | DOAJ | yes | Open-access journals only |
+| 2 | OpenReview | yes | ML conference and workshop papers: ICLR, NeurIPS, ICML |
+| 3 | HAL | yes | Author deposited PDFs, European research |
+| 4 | arXiv | yes | Preprints |
+| 5 | INSPIRE HEP | yes | Physics and astronomy, native citation counts |
+| 6 | Europe PMC | yes | Life sciences and biomedical work, native citation counts |
+| 7 | DOAJ | yes | Open access journals |
 
-Enrichment: Crossref fills citation counts from DOIs and exact-title matches; Semantic Scholar fills counts for any row with an arXiv ID; Europe PMC and INSPIRE-HEP contribute native counts. The count carries the index that supplied it. Saved sets keep a permanent snapshot of the count and source at save time, so later searches cannot rewrite a saved record. If no free source has a count, the field stays null rather than showing a fake zero.
+Three helpers run after the search, never as search sources:
 
-Repeat searches come from disk cache in under a second.
+- **Crossref** fills citation counts from DOIs and exact title matches.
+- **Semantic Scholar** fills counts for rows that carry an arXiv ID.
+- **ar5iv** renders any arXiv paper as free HTML, linked from the paper detail.
 
-## Data rules
+Each count keeps the name of the index that supplied it. Saved sets snapshot the count and its source at save time. When no free source has a count, the field stays `null` rather than showing a zero.
 
-- Optional fields serialize as `null`. No placeholders or invented values.
-- No quartile or ranking badges: no free API provides them.
-- Citation counts only fill gaps; real counts are never overwritten.
-- Missing citation data is reported, not hidden.
-- Upstream failures are visible in `/api/health` and `fallback_reason`.
+## What a record carries
 
-## Project structure
+| Group | Fields |
+| --- | --- |
+| Identity | title, authors, year, venue, venue type |
+| Access | free PDF, arXiv HTML on ar5iv, publisher landing page, license |
+| Signal | citation count, cites per year, retraction flag when a source reports one |
+| Linking | DOI, arXiv ID, source index |
 
-```text
-backend/
-  app/       FastAPI routes, source clients, enrichment, cache, storage, export
-  tests/     unit and regression tests
-  scripts/   seed_demo.py, verify_api.py
-frontend/
-  src/       React app, components, styles
-  scripts/   smoke, click, screenshot helpers
-scripts/
-  test.mjs   one-command test harness
-docs/
-  idea.md, PLAN.md
-```
+## What it does not do
 
-## Design
+- **No full text.** It reads metadata, not the PDF. No extraction, no quotes from the body.
+- **No summaries.** It will not write a literature review or claim what a paper concludes.
+- **No citation graph.** It shows the shape of the set you assembled, not the papers that cite one of them.
+- **No accounts or sharing.** One local store, one user, no sync.
 
-- Tailwind CSS v4 with a token-based component layer. No hardcoded colours, radii, or durations.
-- Three hues plus neutrals; shape before colour.
-- Keyboard accessible, with focus trapping, `aria-live` announcements, reduced-motion support, and print styles.
-- Table view by default; cards available for visual scanning.
-- Density is one token (`--row-h`) shared by CSS and the virtualizer.
+## Search
 
-## Testing
+Search parameters and their defaults:
 
-One command runs everything:
-
-```bash
-test.bat              # Windows
-node scripts/test.mjs # any platform
-```
-
-It starts its own uvicorn and Vite on ports 8811/8812, then shuts them down.
-
-| Layer | What it proves | Cost |
+| Field | Values | Default |
 | --- | --- | --- |
-| encodings | No UTF-8 BOMs | instant |
-| pytest | 107 unit and regression tests, offline | ~6s |
-| build | Production bundle compiles | ~10s |
-| live API | 59 end-to-end checks plus one real upstream search | ~15s |
-| browser | Headless Chrome mount and click-through | ~40s |
+| `topic` | 2 to 300 characters | required |
+| `min_year`, `max_year` | 1800 to current year | none |
+| `sort` | `relevance`, `citations`, `recent` | `relevance` |
+| `per_page` | 1–100 (UI: 10, 25, 50, 100) | 25 |
+| `page` | 1–400 | 1 |
+| `oa_only` | boolean | `true` |
+| `pdf_only` | boolean | `false` |
+| `work_type` | `any`, `published`, `journal` | `any` |
+| `source` | `all` or one of the seven | `all` |
+
+Views: a sortable table by default, cards for scanning, a cluster timeline above both. Keyboard: `/` focuses search, `j` and `k` move between papers, `Enter` opens, `Esc` closes, `?` opens help.
+
+## Configuration
+
+Optional. Copy the example file:
 
 ```bash
-test.bat --fast       # layers 1-3 only
-test.bat --offline    # skip live upstream calls
+cp backend/.env.example backend/.env        # macOS / Linux
+copy backend\.env.example backend\.env      # Windows
 ```
 
-Individual commands:
+`CONTACT_EMAIL` is the only setting. It puts a real address in upstream request headers so you join their polite pools. It is not an account or a key, and every feature works without it.
+
+Runtime state lives under `backend/data/`: the response cache and the saved sets. Both are git ignored.
+
+## Checks
 
 ```bash
-cd backend
-python -m pytest -q
-python scripts/verify_api.py   # needs :8000
-
-cd frontend
-npm run verify
+python -m pytest -q backend/tests
+npm --prefix frontend run test:fast
 ```
+
+`npm run test:fast` runs the backend suite, encoding checks, and production build without live upstream or browser checks.
 
 ## Constraints
 
-- Localhost only. Bind to `127.0.0.1`. Do not expose publicly without reviewing upstream terms.
-- `CONTACT_EMAIL` in `backend/.env` is optional and only improves rate-limit pools.
-- Runtime data under `backend/data/` is ignored by git.
+- **Localhost only.** Bind `127.0.0.1`. arXiv permits personal download but forbids serving its papers from a server, so this is architectural, not a default.
+- **Single user.** No auth, one shared JSON store, one shared library. Do not expose `/api/cache/clear` or the sets endpoints to a network you do not control.
+- **No PDF hosting.** Rows link to the copy the source offers. Nothing is rehosted or proxied.
+- **No fabricated metadata.** Optional fields serialize as `null`. Missing data renders as absent. No quartile or ranking badges, because no free API provides them.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| "citation data for 0/8 only" | arXiv preprints have no DOI, so no count can be looked up |
+| `Cannot reach the backend` | Start uvicorn from `backend/`, not from the repository root |
 | Few results | Pin a source under Filters, or clear "Only papers with a downloadable PDF" |
-| No direct PDF button | DOAJ returns publisher HTML links; still free |
-| Search takes ~20-30s | First search runs all seven sources plus enrichment; the next page is prefetched in the background, and repeats are under a second |
-| `Cannot reach the backend` | Start uvicorn from `backend/` |
+| Search takes 20 to 30 seconds | First search queries all seven sources and enriches citations. Repeats come from cache |
+| `citation data for 0/8 only` | arXiv preprints have no DOI, so no count can be looked up until Semantic Scholar fills it |
+| No direct PDF button | DOAJ returns publisher pages. Still free, one click further |
 | `Unknown config option: asyncio_mode` | `pip install pytest-asyncio` |
-
-## License
-
-No license has been selected yet. Add a `LICENSE` file before publishing or distributing.
+| Port 5173 already in use | Close the other dev server, or set `PG_UI_PORT` and `PG_API_TARGET` |

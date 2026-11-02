@@ -50,7 +50,13 @@ from .models import (
 )
 from .hal import HalError
 from .s2 import enrich_arxiv_papers
-from .sources import FREE_CHAIN, SOURCE_DEADLINES, SOURCE_NAMES, SOURCE_SPECS
+from .sources import (
+    FREE_CHAIN,
+    SOURCE_DEADLINES,
+    SOURCE_NAMES,
+    SOURCE_SPECS,
+    SourceResult,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -77,11 +83,13 @@ app = FastAPI(
 # simply reported as missing.
 ENRICH_DEADLINE = 8.0
 
-# After page N is served, fetch page N+1 into the normal page cache while the
-# user reads page N. The next click then hits cache instead of fanning out to
-# seven sources again. Disabled by the test harness, which must stay offline.
-PREFETCH_ENABLED = os.getenv("PAPER_GLANCE_PREFETCH", "1") != "0"
+# Prefetching an unseen page doubles the upstream fan-out even when the user
+# never opens that page. It is opt-in; callers can still enable it when the
+# latency trade-off is wanted.
+PREFETCH_ENABLED = os.getenv("PAPER_GLANCE_PREFETCH", "0") != "0"
 MAX_PAGE = 400
+SNAPSHOT_PAGE_SIZE = 50
+MAX_SNAPSHOT_ROUNDS = 8
 
 # One task per cache key. A direct click that races the background prefetch
 # awaits the same task instead of issuing a duplicate seven-source search.
@@ -744,122 +752,138 @@ async def clear_cache() -> dict:
     return {"removed": cache.clear()}
 
 
-async def _search_page_impl(
-    topic: str = Query(..., min_length=2, max_length=300, description="Research topic"),
-    min_year: int | None = Query(None, ge=1800, le=CURRENT_YEAR),
-    max_year: int | None = Query(None, ge=1800, le=CURRENT_YEAR),
-    sort: str = Query("relevance", pattern="^(relevance|citations|recent)$"),
-    per_page: int = Query(25, ge=1, le=100),
-    page: int = Query(1, ge=1, le=400),
-    oa_only: bool = Query(True),
-    pdf_only: bool = Query(False, description="Only papers with a directly downloadable PDF"),
-    work_type: str = Query("any", pattern="^(any|published|journal)$",
-                           description="any | published (excludes preprints) | journal articles only"),
-    source: str = Query(
-        "all",
-        pattern="^(all|openaire|openreview|hal|arxiv|inspire|epmc|doaj)$",
-        description="all walks the chain; the rest pin one source.",
-    ),
+def _source_result_parts(result: Any) -> tuple[list[Paper], int | None, bool]:
+    """Read both the typed source result and old tuple test doubles."""
+    if isinstance(result, SourceResult):
+        return result.papers, result.total, result.served_from_cache
+    found, total = result
+    return found, total, False
+
+
+def _merge_snapshot_papers(existing: list[Paper], incoming: list[Paper]) -> None:
+    """Merge a source page into a query snapshot without cross-page duplicates."""
+    for paper in incoming:
+        keys = _identity_keys(paper)
+        merged_into = False
+        for current in existing:
+            if _identity_keys(current) & keys and _can_merge(current, paper):
+                _merge_duplicate(current, paper)
+                merged_into = True
+                break
+        if not merged_into:
+            existing.append(paper)
+
+
+async def _search_page_snapshot_impl(
+    topic: str,
+    min_year: int | None,
+    max_year: int | None,
+    sort: str,
+    per_page: int,
+    page: int,
+    oa_only: bool,
+    pdf_only: bool,
+    work_type: str,
+    source: str,
 ) -> SearchResponse:
+    """Search from a globally deduplicated, incrementally filled snapshot."""
     if min_year and max_year and min_year > max_year:
         raise HTTPException(status_code=400, detail="min_year cannot exceed max_year")
 
     started = time.perf_counter()
+    normalized_topic = " ".join(topic.strip().lower().split())
+    snapshot_key = cache.make_key(
+        "api:snapshot-cache:v2",
+        {
+            "topic": normalized_topic,
+            "source": source,
+            "sources": FREE_CHAIN,
+            "page_size": SNAPSHOT_PAGE_SIZE,
+        },
+    )
 
-    # Query-level cache: one merged result set per query, with every page that
-    # has already been fetched. Page 2 is then a slice, not another fan-out.
-    query_params = {
-        "topic": " ".join(topic.strip().lower().split()),
-        "min_year": min_year,
-        "max_year": max_year,
-        "sort": sort,
-        "per_page": per_page,
-        "oa_only": oa_only,
-        "pdf_only": pdf_only,
-        "work_type": work_type,
-        "source": source,
-        # Changing the source registry or cross-source ordering must invalidate
-        # old merged responses, otherwise a cached page can outlive the code.
-        "sources": FREE_CHAIN,
-        "ordering": "source-interleave-v1",
+    cached_snapshot = cache.get(snapshot_key)
+    snapshot_payload = cached_snapshot[0] if cached_snapshot else None
+    if not isinstance(snapshot_payload, dict):
+        snapshot_payload = {}
+
+    papers = _papers_from_payload(snapshot_payload.get("papers") or [])
+    source_pages = {
+        str(name): int(value)
+        for name, value in (snapshot_payload.get("source_pages") or {}).items()
+        if isinstance(value, int) or (isinstance(value, str) and value.isdigit())
     }
-    query_cache_key = cache.make_key("api:query-cache:v1", query_params)
-    cached_query = cache.get(query_cache_key)
-    if cached_query is not None:
-        payload, _ = cached_query
-        if isinstance(payload, dict) and isinstance(payload.get("pages"), dict):
-            page_payload = payload["pages"].get(str(page))
-            if isinstance(page_payload, dict):
-                if "meta" in page_payload and isinstance(page_payload["meta"], dict):
-                    page_payload["meta"]["served_from_cache"] = True
-                    page_payload["meta"]["took_ms"] = int((time.perf_counter() - started) * 1000)
-                    page_payload["meta"]["page"] = page
-                return SearchResponse.model_validate(page_payload)
+    source_exhausted = {
+        str(name): bool(value)
+        for name, value in (snapshot_payload.get("source_exhausted") or {}).items()
+    }
+    source_totals = {
+        str(name): value
+        for name, value in (snapshot_payload.get("source_totals") or {}).items()
+        if value is None or isinstance(value, int)
+    }
+    attempts = [str(value) for value in (snapshot_payload.get("attempts") or [])]
+    contributing = [str(value) for value in (snapshot_payload.get("contributing") or [])]
 
-    papers: list[Paper] = []
-    total: int | None = None
-    used_source = FREE_CHAIN[0]
-    fallback_reason: str | None = None
-    citations_resolved = 0
+    def filter_papers(found: list[Paper]) -> list[Paper]:
+        filtered: list[Paper] = []
+        for paper in found:
+            if oa_only and paper.is_oa is not True:
+                continue
+            if min_year is not None and (paper.year is None or paper.year < min_year):
+                continue
+            if max_year is not None and (paper.year is None or paper.year > max_year):
+                continue
+            if work_type == "published":
+                type_name = (paper.type or "").casefold().replace("_", " ")
+                if (
+                    not paper.venue
+                    or not paper.venue.type
+                    or type_name in {"preprint", "working paper", "working-paper"}
+                ):
+                    continue
+                if paper.venue and paper.venue.type == "repository":
+                    continue
+            if work_type == "journal":
+                if not paper.venue or paper.venue.type != "journal":
+                    continue
+            filtered.append(paper)
+        return filtered
 
-    def _filter_generic(found: list[Paper]) -> list[Paper]:
-        if min_year:
-            found = [p for p in found if p.year is None or p.year >= min_year]
-        if max_year:
-            found = [p for p in found if p.year is None or p.year <= max_year]
-        if work_type == "published":
-            found = [p for p in found if (p.venue.type if p.venue else None) != "repository"]
-        if work_type == "journal":
-            found = [p for p in found if p.venue and p.venue.type == "journal"]
-        return found
-
-    async def query_openaire() -> tuple[list[Paper], int | None]:
-        found, found_total = await openaire_mod.search_openaire(
-            topic.strip(), per_page=per_page, page=page
+    async def query_openaire(query_page: int, batch_size: int):
+        return await openaire_mod.search_openaire(
+            topic.strip(), per_page=batch_size, page=query_page
         )
-        if oa_only:
-            found = [p for p in found if p.is_oa is not False]
-        return _filter_generic(found), found_total
 
-    async def query_hal() -> tuple[list[Paper], int | None]:
-        found, found_total = await hal_mod.search_hal(
-            topic.strip(), per_page=per_page, page=page
+    async def query_openreview(query_page: int, batch_size: int):
+        return await openreview_mod.search_openreview(
+            topic.strip(), per_page=batch_size, page=query_page, sort="relevance"
         )
-        return _filter_generic(found), found_total
 
-    async def query_arxiv() -> tuple[list[Paper], int | None]:
-        found, found_total = await arxiv_mod.search_arxiv(
-            topic.strip(), per_page=per_page, page=page, sort=sort
+    async def query_hal(query_page: int, batch_size: int):
+        return await hal_mod.search_hal(
+            topic.strip(), per_page=batch_size, page=query_page
         )
-        return _filter_generic(found), found_total
 
-    async def query_epmc() -> tuple[list[Paper], int | None]:
-        found, found_total = await epmc_mod.search_epmc(
-            topic.strip(), per_page=per_page, page=page
+    async def query_arxiv(query_page: int, batch_size: int):
+        return await arxiv_mod.search_arxiv(
+            topic.strip(), per_page=batch_size, page=query_page, sort="relevance"
         )
-        if oa_only:
-            found = [p for p in found if p.is_oa is not False]
-        return _filter_generic(found), found_total
 
-    async def query_doaj() -> tuple[list[Paper], int | None]:
-        found, found_total = await doaj_mod.search_doaj(
-            topic.strip(), per_page=per_page, page=page
+    async def query_inspire(query_page: int, batch_size: int):
+        return await inspire_mod.search_inspire(
+            topic.strip(), per_page=batch_size, page=query_page, sort="relevance"
         )
-        return _filter_generic(found), found_total
 
-    async def query_openreview() -> tuple[list[Paper], int | None]:
-        found, found_total = await openreview_mod.search_openreview(
-            topic.strip(), per_page=per_page, page=page, sort=sort
+    async def query_epmc(query_page: int, batch_size: int):
+        return await epmc_mod.search_epmc(
+            topic.strip(), per_page=batch_size, page=query_page
         )
-        return _filter_generic(found), found_total
 
-    async def query_inspire() -> tuple[list[Paper], int | None]:
-        found, found_total = await inspire_mod.search_inspire(
-            topic.strip(), per_page=per_page, page=page, sort=sort
+    async def query_doaj(query_page: int, batch_size: int):
+        return await doaj_mod.search_doaj(
+            topic.strip(), per_page=batch_size, page=query_page
         )
-        if oa_only:
-            found = [p for p in found if p.is_oa is not False]
-        return _filter_generic(found), found_total
 
     runners = {
         "openaire": query_openaire,
@@ -879,180 +903,203 @@ async def _search_page_impl(
         epmc_mod.EpmcError,
         doaj_mod.DoajError,
     )
-    cache_flags = {
-        "openaire": lambda: openaire_mod.last_served_from_cache,
-        "openreview": lambda: openreview_mod.last_served_from_cache,
-        "hal": lambda: hal_mod.last_served_from_cache,
-        "epmc": lambda: epmc_mod.last_served_from_cache,
-        "doaj": lambda: doaj_mod.last_served_from_cache,
-        "arxiv": lambda: arxiv_mod.last_served_from_cache,
-        "inspire": lambda: inspire_mod.last_served_from_cache,
-    }
-
     plan = [source] if source in runners else list(FREE_CHAIN)
 
-    attempts: list[str] = []
-
-    if len(plan) == 1:
-        # One source pinned: report its own failure honestly.
-        name = plan[0]
+    async def fetch_one(name: str, query_page: int, strict: bool = False):
         try:
-            papers, total = await asyncio.wait_for(
-                runners[name](), timeout=SOURCE_DEADLINES.get(name, 25.0)
+            result = await asyncio.wait_for(
+                runners[name](query_page, SNAPSHOT_PAGE_SIZE),
+                timeout=SOURCE_DEADLINES.get(name, 25.0),
             )
-            used_source = name
+            found, found_total, served_from_cache = _source_result_parts(result)
+            return name, query_page, found, found_total, None, served_from_cache
         except asyncio.TimeoutError:
-            raise HTTPException(
-                status_code=504,
-                detail=f"{SOURCE_NAMES.get(name, name)} did not respond in time.",
-            )
+            if strict:
+                raise HTTPException(
+                    status_code=504,
+                    detail=f"{SOURCE_NAMES.get(name, name)} did not respond in time.",
+                )
+            return name, query_page, [], None, f"{name}: timed out", False
         except error_types as exc:
-            raise exc
+            if strict:
+                raise
+            return name, query_page, [], None, f"{name}: {getattr(exc, 'kind', 'error')}", False
         except HTTPException:
             raise
         except Exception as exc:
-            # A pinned source is asked to fail honestly rather than silently
-            # return someone else's results, so this does raise. But it raises a
-            # clean 502 naming the cause instead of letting an adapter's
-            # AttributeError or JSONDecodeError escape as an opaque 500 with a
-            # traceback the user cannot act on.
-            raise HTTPException(
-                status_code=502,
-                detail=(
-                    f"{SOURCE_NAMES.get(name, name)} returned something this app "
-                    f"could not read ({type(exc).__name__})."
-                ),
-            ) from exc
-    else:
-        # Query every source at once and merge. Two reasons:
-        #   * wall time is the slowest source, not the sum of them
-        #   * the sources are complementary -- OpenAIRE is broadest but has the
-        #     weakest direct PDFs, while HAL, arXiv and DOAJ hand out PDFs
-        #     directly. First-wins was returning the broadest set and the
-        #     fewest downloadable papers, which is the opposite of useful.
-        async def run(name: str):
-            try:
-                found, found_total = await asyncio.wait_for(
-                    runners[name](), timeout=SOURCE_DEADLINES.get(name, 25.0)
+            if strict:
+                raise HTTPException(
+                    status_code=502,
+                    detail=(
+                        f"{SOURCE_NAMES.get(name, name)} returned something this app "
+                        f"could not read ({type(exc).__name__})."
+                    ),
+                ) from exc
+            return (
+                name,
+                query_page,
+                [],
+                None,
+                f"{name}: {type(exc).__name__} while reading the response",
+                False,
+            )
+
+    async def fetch_round(names: list[str]):
+        return await asyncio.gather(
+            *(
+                fetch_one(
+                    name,
+                    source_pages.get(name, 0) + 1,
+                    strict=len(plan) == 1,
                 )
-                return name, found, found_total, None
-            except asyncio.TimeoutError:
-                return name, [], None, f"{name}: timed out"
-            except error_types as exc:
-                return name, [], None, f"{name}: {getattr(exc, 'kind', 'error')}"
-            except Exception as exc:
-                # Catch-all, and it is load-bearing. Without it, any exception an
-                # adapter raises that is NOT one of the typed source errors --
-                # a json.JSONDecodeError on a truncated body, an AttributeError
-                # on a field an upstream quietly renamed, an IndexError in a
-                # parser -- escapes run(), escapes asyncio.gather, and surfaces
-                # as an opaque HTTP 500 that sinks the whole search. One flaky
-                # field name at one upstream took down every source at once.
-                #
-                # The failure is still reported, in meta.fallback_reason, so this
-                # degrades instead of hiding: the user sees which source failed
-                # and gets results from the other four.
-                return name, [], None, f"{name}: {type(exc).__name__} while reading the response"
+                for name in names
+            )
+        )
 
-        results = await asyncio.gather(*(run(name) for name in plan))
+    source_cache_flags: list[bool] = []
+    target_count = page * per_page * (2 if pdf_only else 1)
+    rounds = 0
+    while rounds < MAX_SNAPSHOT_ROUNDS:
+        eligible = filter_papers(papers)
+        available = (
+            sum(1 for paper in eligible if paper.pdf_url)
+            if pdf_only
+            else len(eligible)
+        )
+        if available >= target_count:
+            break
+        active_sources = [
+            name for name in plan if not source_exhausted.get(name, False)
+        ]
+        if not active_sources:
+            break
 
-        merged: list[Paper] = []
-        seen: set[str] = set()
-        contributing: list[str] = []
+        results = await fetch_round(active_sources)
+        rounds += 1
+        made_progress = False
 
-        for name, found, found_total, problem in results:
+        for name, query_page, found, found_total, problem, served_from_cache in results:
+            source_pages[name] = max(source_pages.get(name, 0), query_page)
+            source_totals[name] = found_total
+            source_cache_flags.append(served_from_cache)
             if problem:
                 attempts.append(problem)
+                source_exhausted[name] = True
                 continue
-            if not found:
-                continue
-            contributing.append(name)
-            total = max(total or 0, found_total or 0)
-            for paper in found:
-                keys = _identity_keys(paper)
-                merged_into = False
-                if keys & seen:
-                    # Same paper from another source. Keep the first record
-                    # (its provenance and title), but fill missing fields from
-                    # the duplicate so a PDF or venue from one source is not
-                    # lost because another source answered first.
-                    #
-                    # A shared title is not enough: two unrelated works can
-                    # have the same title. _can_merge rejects those and the new
-                    # record is kept as a separate row instead of disappearing.
-                    for existing in merged:
-                        if _identity_keys(existing) & keys and _can_merge(existing, paper):
-                            _merge_duplicate(existing, paper)
-                            merged_into = True
-                            break
-                    if merged_into:
-                        continue
-                seen |= keys
-                merged.append(paper)
 
-        papers = merged
-        used_source = "+".join(contributing) if contributing else (plan[0] if plan else "openaire")
-        if not papers and attempts:
-            fallback_reason = "; ".join(attempts)
+            if name not in contributing and found:
+                contributing.append(name)
+            if found:
+                _merge_snapshot_papers(papers, found)
+                made_progress = True
 
-    if papers and attempts:
-        fallback_reason = "; ".join(attempts)
+            if found_total is not None:
+                source_exhausted[name] = query_page * SNAPSHOT_PAGE_SIZE >= found_total
+            else:
+                source_exhausted[name] = len(found) < SNAPSHOT_PAGE_SIZE
 
-    for paper in papers:
-        if paper.source not in SOURCE_NAMES:
-            paper.source = used_source.split("+")[0]
+        if not made_progress and all(source_exhausted.get(name, False) for name in plan):
+            break
 
-    citations_resolved, retractions_found = await _enrich_papers(
-        papers, limit=min(max(per_page * 2, 20), 100)
+    citations_resolved = 0
+    retractions_found = 0
+    if (not cached_snapshot or rounds > 0) and papers:
+        eligible = filter_papers(papers)
+        enrich_limit = min(max(per_page * 2, 20), 50)
+        if sort == "citations" or pdf_only:
+            enrich_candidates = eligible[:enrich_limit]
+        else:
+            provisional = _order_papers(eligible, sort, topic)
+            start = (page - 1) * per_page
+            enrich_candidates = provisional[start : start + per_page]
+        if enrich_candidates:
+            citations_resolved, retractions_found = await _enrich_papers(
+                enrich_candidates, limit=len(enrich_candidates)
+            )
+
+    filtered = filter_papers(papers)
+    if pdf_only:
+        filtered = [paper for paper in filtered if paper.pdf_url]
+    ordered = _order_papers(filtered, sort, topic)
+    start = (page - 1) * per_page
+    page_papers = ordered[start : start + per_page]
+
+    all_exhausted = all(source_exhausted.get(name, False) for name in plan)
+    total = len(ordered) if all_exhausted else None
+    used_source = "+".join(contributing) if contributing else (plan[0] if plan else "openaire")
+    unique_attempts = list(dict.fromkeys(attempts))
+    fallback_reason = "; ".join(unique_attempts) if unique_attempts else None
+
+    cache.set(
+        snapshot_key,
+        {
+            "papers": [paper.model_dump() for paper in papers],
+            "source_pages": source_pages,
+            "source_exhausted": source_exhausted,
+            "source_totals": source_totals,
+            "attempts": unique_attempts,
+            "contributing": contributing,
+        },
+        ttl=cache.WORKS_TTL,
+        namespace="api:snapshot-cache:v2",
     )
 
-    # Applied after enrichment, so a PDF found by Semantic Scholar counts.
-    if pdf_only:
-        papers = [p for p in papers if p.pdf_url]
+    served_from_cache = bool(cached_snapshot and rounds == 0)
+    if source_cache_flags and all(source_cache_flags):
+        served_from_cache = True
 
-    # Order across sources before slicing. Without this, the first source in the
-    # chain fills the page and the new sources are invisible in all-source mode.
-    papers = _order_papers(papers, sort, topic)
-
-    # Enforce per_page so the response strictly respects the requested page size
-    papers = papers[:per_page]
-
-    search_response = SearchResponse(
-        papers=papers,
+    return SearchResponse(
+        papers=page_papers,
         meta=SearchMeta(
             topic=topic.strip(),
             total_available=total,
-            returned=len(papers),
+            returned=len(page_papers),
             page=page,
             per_page=per_page,
             sort=sort,
             took_ms=int((time.perf_counter() - started) * 1000),
             source=used_source,
-            served_from_cache=any(
-                cache_flags.get(n, lambda: False)() for n in contributing
-            ) if len(plan) > 1 else cache_flags.get(used_source, lambda: False)(),
+            served_from_cache=served_from_cache,
             fallback_reason=fallback_reason,
             citations_resolved=citations_resolved,
             retractions_found=retractions_found,
         ),
-        glance=compute_glance(papers) if papers else None,
+        # The glance strip describes the merged snapshot available to the
+        # query, not just whichever slice happens to be visible on this page.
+        glance=compute_glance(ordered) if ordered else None,
+        glance_papers=ordered,
     )
-    # Store this page in the query-level cache. The first request still does
-    # the upstream work; later pages and repeated searches reuse it.
-    cached_query = cache.get(query_cache_key)
-    pages: dict[str, Any] = {}
-    if cached_query is not None:
-        old_payload, _ = cached_query
-        if isinstance(old_payload, dict) and isinstance(old_payload.get("pages"), dict):
-            pages = dict(old_payload["pages"])
-    pages[str(page)] = search_response.model_dump()
-    cache.set(
-        query_cache_key,
-        {"pages": pages},
-        ttl=cache.WORKS_TTL,
-        namespace="api:query-cache:v1",
+
+
+async def _search_page_impl(
+    topic: str = Query(..., min_length=2, max_length=300, description="Research topic"),
+    min_year: int | None = Query(None, ge=1800, le=CURRENT_YEAR),
+    max_year: int | None = Query(None, ge=1800, le=CURRENT_YEAR),
+    sort: str = Query("relevance", pattern="^(relevance|citations|recent)$"),
+    per_page: int = Query(25, ge=1, le=100),
+    page: int = Query(1, ge=1, le=400),
+    oa_only: bool = Query(True),
+    pdf_only: bool = Query(False, description="Only papers with a directly downloadable PDF"),
+    work_type: str = Query("any", pattern="^(any|published|journal)$",
+                           description="any | published (excludes preprints) | journal articles only"),
+    source: str = Query(
+        "all",
+        pattern="^(all|openaire|openreview|hal|arxiv|inspire|epmc|doaj)$",
+        description="all walks the chain; the rest pin one source.",
+    ),
+) -> SearchResponse:
+    return await _search_page_snapshot_impl(
+        topic=topic,
+        min_year=min_year,
+        max_year=max_year,
+        sort=sort,
+        per_page=per_page,
+        page=page,
+        oa_only=oa_only,
+        pdf_only=pdf_only,
+        work_type=work_type,
+        source=source,
     )
-    return search_response
 
 
 @app.get("/api/search", response_model=SearchResponse)

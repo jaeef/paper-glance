@@ -27,6 +27,7 @@ import httpx
 
 from . import cache
 from .models import Author, Paper, VenueSignals
+from .sources import SourceResult
 
 API_URL = "http://export.arxiv.org/api/query"
 
@@ -40,8 +41,6 @@ NS = {
 MIN_INTERVAL_SECONDS = 3.0
 _last_request_at = 0.0
 _lock = asyncio.Lock()
-last_served_from_cache = False
-
 # Human-readable labels for arXiv categories. Used as the glance strip's row
 # label so preprints cluster by discipline instead of all landing in "unknown".
 CATEGORY_LABELS = {
@@ -209,7 +208,7 @@ async def _throttle() -> None:
 
 async def search_arxiv(
     topic: str, *, per_page: int = 25, page: int = 1, sort: str = "relevance"
-) -> tuple[list[Paper], int | None]:
+) -> SourceResult:
     sort_map = {
         "relevance": "relevance",
         "citations": "relevance",  # arXiv has no citation data to sort by
@@ -225,10 +224,9 @@ async def search_arxiv(
     }
 
     cache_key = cache.make_key("arxiv:query", params)
-    global last_served_from_cache
+    served_from_cache = False
     hit = cache.get(cache_key)
     if hit is None:
-        last_served_from_cache = False
         # Measured: export.arxiv.org frequently returns `429 Rate exceeded`
         # after a handful of rapid requests, and can hang for well past 30s.
         # Back off hard rather than surfacing a failure to the user.
@@ -279,7 +277,7 @@ async def search_arxiv(
             else:
                 raise ArxivError("rate_limited", last_reason, status=429)
     else:
-        last_served_from_cache = True
+        served_from_cache = True
         payload_text, _ = hit
 
     try:
@@ -295,4 +293,4 @@ async def search_arxiv(
         paper = entry_to_paper(entry, index)
         if paper:
             papers.append(paper)
-    return papers, total
+    return SourceResult(papers, total, served_from_cache)

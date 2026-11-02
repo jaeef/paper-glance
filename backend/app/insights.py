@@ -17,17 +17,12 @@ from .models import Glance, GlanceCluster, Paper
 # Beyond this the strip stops being readable and the tail goes to "Other".
 MAX_CLUSTERS = 8
 
-
-def _citations(paper: Paper) -> int:
-    return paper.cited_by_count or 0
-
-
 def compute_glance(papers: list[Paper]) -> Glance:
     if not papers:
         return Glance(paper_count=0)
 
     years = [p.year for p in papers if p.year is not None]
-    citations = [_citations(p) for p in papers]
+    citations = [p.cited_by_count for p in papers if p.cited_by_count is not None]
 
     # Cluster on OpenAlex subfield -- a real, human-meaningful taxonomy that
     # OpenAlex assigns from the reference graph. Not an invented clustering.
@@ -44,7 +39,9 @@ def compute_glance(papers: list[Paper]) -> Glance:
         GlanceCluster(
             name=name,
             count=len(group),
-            citations=sum(_citations(p) for p in group),
+            citations=sum(
+                p.cited_by_count for p in group if p.cited_by_count is not None
+            ),
             year_min=min((p.year for p in group if p.year is not None), default=None),
             year_max=max((p.year for p in group if p.year is not None), default=None),
         )
@@ -76,7 +73,9 @@ def compute_glance(papers: list[Paper]) -> Glance:
         total_citations=sum(citations),
         median_citations=float(median(citations)) if citations else None,
         papers_with_citations=len(has_citations),
-        top_cited=max(has_citations, key=_citations) if has_citations else None,
+        top_cited=max(has_citations, key=lambda p: p.cited_by_count or 0)
+        if has_citations
+        else None,
         clusters=clusters[:MAX_CLUSTERS],
         unclassified_count=unclassified,
         oa_count=sum(1 for p in papers if p.is_oa),

@@ -25,14 +25,13 @@ import httpx
 
 from . import cache
 from .models import Author, Paper, VenueSignals
+from .sources import SourceResult
 
 API_URL = "https://doaj.org/api/search/articles/"
 
 MIN_INTERVAL_SECONDS = 1.0
 _last_request_at = 0.0
 _lock = asyncio.Lock()
-last_served_from_cache = False
-
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 
 
@@ -188,8 +187,8 @@ def result_to_paper(item: dict[str, Any], index: int) -> Paper | None:
     )
 
 
-async def search_doaj(topic: str, *, per_page: int = 25, page: int = 1) -> tuple[list[Paper], int | None]:
-    global last_served_from_cache
+async def search_doaj(topic: str, *, per_page: int = 25, page: int = 1) -> SourceResult:
+    served_from_cache = False
     params = {"pageSize": max(1, min(per_page, 100))}
     if page > 1:
         params["page"] = page
@@ -199,9 +198,8 @@ async def search_doaj(topic: str, *, per_page: int = 25, page: int = 1) -> tuple
     hit = cache.get(cache_key)
     if hit is not None:
         payload, _ = hit
-        last_served_from_cache = True
+        served_from_cache = True
     else:
-        last_served_from_cache = False
         await _throttle()
         try:
             async with httpx.AsyncClient(
@@ -230,4 +228,4 @@ async def search_doaj(topic: str, *, per_page: int = 25, page: int = 1) -> tuple
         paper = result_to_paper(item, index)
         if paper:
             papers.append(paper)
-    return papers, total
+    return SourceResult(papers, total, served_from_cache)

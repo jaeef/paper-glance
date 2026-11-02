@@ -24,14 +24,13 @@ import httpx
 
 from . import cache
 from .models import Author, Paper, VenueSignals
+from .sources import SourceResult
 
 API_URL = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 
 MIN_INTERVAL_SECONDS = 1.0
 _last_request_at = 0.0
 _lock = asyncio.Lock()
-last_served_from_cache = False
-
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 
 
@@ -205,8 +204,8 @@ def result_to_paper(record: dict[str, Any], index: int) -> Paper | None:
     )
 
 
-async def search_epmc(topic: str, *, per_page: int = 25, page: int = 1) -> tuple[list[Paper], int | None]:
-    global last_served_from_cache
+async def search_epmc(topic: str, *, per_page: int = 25, page: int = 1) -> SourceResult:
+    served_from_cache = False
     params = {
         "query": topic,
         "format": "json",
@@ -220,9 +219,8 @@ async def search_epmc(topic: str, *, per_page: int = 25, page: int = 1) -> tuple
     hit = cache.get(cache_key)
     if hit is not None:
         payload, _ = hit
-        last_served_from_cache = True
+        served_from_cache = True
     else:
-        last_served_from_cache = False
         await _throttle()
         try:
             async with httpx.AsyncClient(
@@ -256,4 +254,4 @@ async def search_epmc(topic: str, *, per_page: int = 25, page: int = 1) -> tuple
         paper = result_to_paper(record, index)
         if paper:
             papers.append(paper)
-    return papers, total
+    return SourceResult(papers, total, served_from_cache)

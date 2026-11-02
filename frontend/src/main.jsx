@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import { MotionConfig } from 'framer-motion'
 
-// Self-hosted fonts matching the design system: Inter for UI, JetBrains Mono
-// for numerals, DOIs, BibTeX keys and axis ticks, Georgia for serif accents.
+// Self-hosted fonts matching the design system: Geist available but unused;
+// Inter imported below for now. JetBrains Mono for numerals, DOIs, BibTeX keys.
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
 import '@fontsource/inter/600.css'

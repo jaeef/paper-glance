@@ -22,6 +22,7 @@ import httpx
 
 from . import cache
 from .models import Author, Paper, VenueSignals
+from .sources import SourceResult
 
 API_URL = "https://api.archives-ouvertes.fr/search/"
 
@@ -35,8 +36,6 @@ FIELDS = ",".join([
 MIN_INTERVAL_SECONDS = 1.0
 _last_request_at = 0.0
 _lock = asyncio.Lock()
-last_served_from_cache = False
-
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 
 # HAL document types that are papers, as opposed to reports, books or software.
@@ -213,8 +212,8 @@ def _is_paper(doc: dict[str, Any]) -> bool:
     return True
 
 
-async def search_hal(topic: str, *, per_page: int = 25, page: int = 1) -> tuple[list[Paper], int | None]:
-    global last_served_from_cache
+async def search_hal(topic: str, *, per_page: int = 25, page: int = 1) -> SourceResult:
+    served_from_cache = False
     rows = max(10, min(per_page * 2, 100))  # over-fetch, then drop non-papers
     params = {
         "q": topic,
@@ -228,9 +227,8 @@ async def search_hal(topic: str, *, per_page: int = 25, page: int = 1) -> tuple[
     hit = cache.get(cache_key)
     if hit is not None:
         payload, _ = hit
-        last_served_from_cache = True
+        served_from_cache = True
     else:
-        last_served_from_cache = False
         await _throttle()
         try:
             async with httpx.AsyncClient(
@@ -264,4 +262,4 @@ async def search_hal(topic: str, *, per_page: int = 25, page: int = 1) -> tuple[
             papers.append(paper)
         if len(papers) >= per_page:
             break
-    return papers, total
+    return SourceResult(papers, total, served_from_cache)

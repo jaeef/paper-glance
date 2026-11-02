@@ -133,7 +133,6 @@ def build_paper(index: int, row: tuple) -> dict:
             "is_preprint_repository": venue_type == "repository",
         },
         "cited_by_count": cites,
-        "referenced_works_count": 20 + (index * 3) % 60,
         "authors": _authors(n_authors, index),
         "author_count": n_authors,
         "domain": "Physical Sciences",
@@ -151,7 +150,6 @@ def build_paper(index: int, row: tuple) -> dict:
         "volume": str(10 + index),
         "issue": str(1 + index % 4),
         "first_page": str(1000 + index * 7),
-        "relevance_score": 120.0 - index,
     }
 
 

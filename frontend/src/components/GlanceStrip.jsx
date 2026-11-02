@@ -75,8 +75,6 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
     [papers],
   )
 
-  const omittedFields = Math.max(0, fieldCount - rows.length)
-
   if (!papers?.length || !glance || width === 0) {
     return (
       <section
@@ -227,21 +225,22 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
                     ? LABEL_W + (pi - (row.papers.length - 1) / 2) * 6
                     : xFor(year)
                   const cx = Math.min(Math.max(LABEL_W, rawCx), Math.max(LABEL_W, width - PAD_R))
-                  const r = rFor(paper.cited_by_count)
+                  const hasCites = paper.cited_by_count !== null && paper.cited_by_count !== undefined
+                  const r = rFor(hasCites ? paper.cited_by_count : 0)
                   const isSel = selectedId && paper.id === selectedId
                   const dim = hover && hover.paper.id !== paper.id
                   return (
                     <circle
                       key={paper.id || `${row.name}-${pi}`}
-                      className={`dot${dim ? ' dim' : ''}`}
+                      className="dot"
                       cx={cx}
                       cy={cy}
-                      r={r}
-                      fill={color}
-                      fillOpacity={isSel ? 1 : 0.8}
+                      r={hasCites ? r : MIN_R}
+                      fill={hasCites ? color : 'none'}
+                      fillOpacity={hasCites ? (isSel ? 1 : 0.4) : 0}
                       opacity={dim ? 0.3 : 1}
-                      stroke={isSel ? 'var(--ink)' : 'none'}
-                      strokeWidth={isSel ? 2 : 0}
+                      stroke={hasCites ? (isSel ? 'var(--ink)' : 'none') : color}
+                      strokeWidth={hasCites ? (isSel ? 2 : 0) : 1.5}
                       style={{ transition: 'opacity 120ms ease' }}
                       tabIndex={0}
                       role="button"
@@ -298,26 +297,6 @@ export default function GlanceStrip({ papers, glance, selectedId, onSelect }) {
         )}
       </div>
       )}
-
-      <div className="flex flex-wrap gap-3 mt-3">
-        {rows.map((row, index) => (
-          <span className="flex items-center gap-1.5 text-xs text-ink-2" key={row.name}>
-            <span
-              className="size-2 rounded-full shrink-0"
-              style={{
-                background: row.isOther
-                  ? 'var(--ink-3)'
-                  : `var(${CLUSTER_VARS[index % CLUSTER_VARS.length]})`,
-              }}
-            />
-            {row.name}
-            <span className="text-ink-3">({row.papers.length})</span>
-          </span>
-        ))}
-        {omittedFields > 0 && (
-          <span className="text-xs text-ink-3">+{omittedFields} more fields</span>
-        )}
-      </div>
 
       <AnimatePresence initial={false}>
         {chartsOpen && (

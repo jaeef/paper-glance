@@ -118,6 +118,7 @@ export default function App() {
   const [papers, setPapers] = useState([])
   const [meta, setMeta] = useState(null)
   const [glance, setGlance] = useState(null)
+  const [glancePapers, setGlancePapers] = useState([])
   const [page, setPage] = useState(1)
 
   // Separated saved set viewing so opening a set never destroys live search
@@ -145,6 +146,7 @@ export default function App() {
   const [announcement, announce] = useAnnouncer()
   const topicRef = useRef(null)
   const requestId = useRef(0)
+  const searchAbortRef = useRef(null)
   const pageCacheRef = useRef(new Map())
 
   useEffect(() => {
@@ -190,6 +192,11 @@ export default function App() {
       const params = normalizeParams(base)
       if (!params.topic || params.topic.length < 2) return
 
+      const ticket = ++requestId.current
+      searchAbortRef.current?.abort()
+      const controller = new AbortController()
+      searchAbortRef.current = controller
+
       const pageKey = makePageKey(params, targetPage)
 
       // 1. Dual-tier Instant Cache Hit (Memory Map + SessionStorage)
@@ -202,6 +209,8 @@ export default function App() {
       }
 
       if (cached) {
+        setLoading(false)
+        setLoadingTarget(null)
         setPapers(cached.papers)
         setMeta({
           ...cached.meta,
@@ -209,6 +218,7 @@ export default function App() {
           page: targetPage,
         })
         setGlance(cached.glance)
+        setGlancePapers(cached.glance_papers || cached.papers)
         setPage(targetPage)
         setActiveParams(params)
         setViewingSet(null)
@@ -220,7 +230,6 @@ export default function App() {
         return
       }
 
-      const ticket = ++requestId.current
       setLoading(true)
       setLoadingTarget({
         page: targetPage,
@@ -250,6 +259,7 @@ export default function App() {
           pdfOnly: params.pdfOnly,
           workType: params.workType,
           source: params.source,
+          signal: controller.signal,
         })
 
         if (ticket !== requestId.current) return
@@ -261,6 +271,7 @@ export default function App() {
         setPapers(data.papers)
         setMeta(data.meta)
         setGlance(data.glance)
+        setGlancePapers(data.glance_papers || data.papers)
         setPage(targetPage)
         setActiveParams(params)
         setViewingSet(null)
@@ -287,12 +298,14 @@ export default function App() {
           setError({ message, kind: err instanceof ApiError ? err.kind : 'error' })
           setPapers([])
           setGlance(null)
+          setGlancePapers([])
         }
         announce(`Search failed. ${message}`)
       } finally {
         if (ticket === requestId.current) {
           setLoading(false)
           setLoadingTarget(null)
+          if (searchAbortRef.current === controller) searchAbortRef.current = null
         }
       }
     },
@@ -308,7 +321,10 @@ export default function App() {
 
   // ---------- selection + keyboard ----------
 
-  const ordered = useMemo(() => papers, [papers])
+  const ordered = useMemo(
+    () => (viewingSet ? viewingSet.papers : papers),
+    [viewingSet, papers],
+  )
 
   const move = useCallback(
     (delta) => {
@@ -343,10 +359,15 @@ export default function App() {
 
   // Close the detail modal if the underlying paper disappears.
   useEffect(() => {
-    if (detail && !papers.some((p) => p.id === detail.id) && currentSetId === null) {
+    if (
+      detail &&
+      !papers.some((p) => p.id === detail.id) &&
+      !glancePapers.some((p) => p.id === detail.id) &&
+      currentSetId === null
+    ) {
       setDetail(null)
     }
-  }, [papers, detail, currentSetId])
+  }, [papers, glancePapers, detail, currentSetId])
 
   // ---------- sets ----------
 
@@ -373,6 +394,11 @@ export default function App() {
   }
 
   async function handleLoad(id) {
+    requestId.current += 1
+    searchAbortRef.current?.abort()
+    searchAbortRef.current = null
+    setLoading(false)
+    setLoadingTarget(null)
     try {
       const data = await getSet(id)
       setViewingSet(data)
@@ -431,6 +457,7 @@ export default function App() {
 
   const displayedPapers = viewingSet ? viewingSet.papers : papers
   const displayedGlance = viewingSet ? viewingSet.glance : glance
+  const displayedGlancePapers = viewingSet ? viewingSet.papers : glancePapers
   const hasResults = displayedPapers.length > 0
   const canSaveNow = hasResults && !loading
   const currentPerPage = Number(activeParams?.perPage || draft.perPage || 25)
@@ -448,7 +475,7 @@ export default function App() {
     return Math.max(1, Math.min(maxRealisticPages, calculated))
   }, [meta, papers.length, page, currentPerPage])
 
-  const pageOffset = (page - 1) * currentPerPage
+  const pageOffset = viewingSet ? 0 : (page - 1) * currentPerPage
   const isPaging = loading && papers.length > 0 && loadingTarget?.action !== 'search'
   const isInitialSearch = loading && (!papers.length || loadingTarget?.action === 'search')
 
@@ -677,7 +704,7 @@ export default function App() {
 
           {/* Subfield clustering & timeline glance strip */}
           <GlanceStrip
-            papers={displayedPapers}
+            papers={displayedGlancePapers}
             glance={displayedGlance}
             selectedId={selectedId}
             onSelect={(p) => {

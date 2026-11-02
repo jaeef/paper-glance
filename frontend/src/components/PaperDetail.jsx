@@ -618,7 +618,6 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
               <Meta k="DOI" v={doi} />
               <Meta k="Language" v={paper.language} />
               <Meta k="Field" v={paper.subfield} />
-              <Meta k="References" v={paper.referenced_works_count} />
             </div>
           </section>
 

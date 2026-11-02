@@ -12,6 +12,25 @@ account-gated provider, and the tests enforce that.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any, Iterator
+
+
+@dataclass(frozen=True)
+class SourceResult:
+    """One source response, including request-local cache provenance.
+
+    ``__iter__`` keeps the old ``papers, total = search(...)`` adapter contract
+    working while the orchestrator can read ``served_from_cache`` without using
+    a process-global flag that races concurrent searches.
+    """
+
+    papers: list[Any]
+    total: int | None
+    served_from_cache: bool = False
+
+    def __iter__(self) -> Iterator[Any]:
+        yield self.papers
+        yield self.total
 
 
 @dataclass(frozen=True)

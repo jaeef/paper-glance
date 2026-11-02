@@ -26,14 +26,13 @@ import httpx
 
 from . import cache
 from .models import Author, Paper, VenueSignals
+from .sources import SourceResult
 
 API_URL = "https://inspirehep.net/api/literature"
 
 MIN_INTERVAL_SECONDS = 1.0
 _last_request_at = 0.0
 _lock = asyncio.Lock()
-last_served_from_cache = False
-
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 
 # Keep the payload small. INSPIRE records can contain references, figures and
@@ -370,8 +369,8 @@ def result_to_paper(metadata: dict[str, Any], index: int) -> Paper | None:
 
 async def search_inspire(
     topic: str, *, per_page: int = 25, page: int = 1, sort: str = "relevance"
-) -> tuple[list[Paper], int | None]:
-    global last_served_from_cache
+) -> SourceResult:
+    served_from_cache = False
 
     sort_map = {
         "relevance": "relevance",
@@ -390,9 +389,8 @@ async def search_inspire(
     hit = cache.get(cache_key)
     if hit is not None:
         payload, _ = hit
-        last_served_from_cache = True
+        served_from_cache = True
     else:
-        last_served_from_cache = False
         await _throttle()
         try:
             async with httpx.AsyncClient(
@@ -444,4 +442,4 @@ async def search_inspire(
         paper = result_to_paper(record.get("metadata"), index)
         if paper:
             papers.append(paper)
-    return papers, total
+    return SourceResult(papers, total, served_from_cache)

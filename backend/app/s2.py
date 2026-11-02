@@ -43,6 +43,8 @@ _lock = asyncio.Lock()
 
 TIMEOUT = httpx.Timeout(6.0, connect=4.0)
 TTL = cache.SOURCES_TTL
+NEGATIVE_TTL = 10 * 60
+_NEGATIVE = {"_missing": True}
 
 # Enrichment is optional, so it is capped. A page of 25 arXiv papers must not
 # turn into 25 sequential lookups.
@@ -103,18 +105,22 @@ async def fetch_by_arxiv_id(arxiv_id: str) -> dict[str, Any] | None:
     hit = cache.get(cache_key)
     if hit is not None:
         payload, _ = hit
-        return payload
+        return None if payload == _NEGATIVE else payload
     stale = cache.get_stale(cache_key)
     if stale is not None:
         payload, _ = stale
-        return payload
-
-    for attempt in range(1):
-        payload = await _fetch_uncached(clean)
-        if payload is not None:
-            cache.set(cache_key, payload, TTL, "s2:arxiv")
+        # Positive stale records are useful during rate limiting; an expired
+        # negative record must not suppress retries forever.
+        if payload != _NEGATIVE:
             return payload
-        break
+
+    payload = await _fetch_uncached(clean)
+    if payload is not None:
+        cache.set(cache_key, payload, TTL, "s2:arxiv")
+        return payload
+    # Negative caching prevents the same rate-limited or missing ID from being
+    # retried on every page and every repeated search.
+    cache.set(cache_key, _NEGATIVE, NEGATIVE_TTL, "s2:arxiv:negative")
     return None
 
 
@@ -149,8 +155,7 @@ def apply_to_paper(paper, record: dict[str, Any]) -> bool:
             paper.venue = VenueSignals(name=name, type="journal")
             changed = True
 
-    types = record.get("publicationTypes")
-    if isinstance(types, list) and types and not paper.authors:
+    if not paper.authors:
         authors = record.get("authors")
         if isinstance(authors, list):
             from .models import Author

@@ -86,7 +86,6 @@ class Paper(BaseModel):
     # Which free index reported cited_by_count. Citation counts legitimately
     # differ between indexes, so provenance is part of the data, not decoration.
     citation_source: str | None = None
-    referenced_works_count: int | None = None
 
     authors: list[Author] = Field(default_factory=list)
     author_count: int | None = None
@@ -117,9 +116,6 @@ class Paper(BaseModel):
     arxiv_comment: str | None = None
     # ar5iv renders arXiv papers as free HTML. No download, no key, no cost.
     ar5iv_url: str | None = None
-
-    # Retained for provenance/debugging. Displayed nowhere.
-    relevance_score: float | None = None
 
 
 class SearchMeta(BaseModel):
@@ -199,6 +195,9 @@ class SearchResponse(BaseModel):
     papers: list[Paper]
     meta: SearchMeta
     glance: Glance | None = None
+    # The visible page stays small, while the glance chart can describe the
+    # entire deduplicated snapshot accumulated for this query.
+    glance_papers: list[Paper] = Field(default_factory=list)
 
 
 class GlanceRequest(BaseModel):

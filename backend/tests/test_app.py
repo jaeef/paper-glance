@@ -724,6 +724,61 @@ def test_openaire_recovers_arxiv_from_a_datacite_doi():
     assert paper.arxiv_id == "2411.16792"
     assert paper.oa_landing_page == "https://arxiv.org/abs/2411.16792"
     assert paper.pdf_url == "https://arxiv.org/pdf/2411.16792"
+    assert paper.venue.type == "repository"
+
+
+def test_openaire_does_not_mislabel_publisher_as_license():
+    from app.openaire import result_to_paper
+
+    entry = {"metadata": {"oaf:entity": {"oaf:result": {
+        "title": [{"@classid": "main title", "$": "An arXiv paper"}],
+        "publisher": {"$": "Example Publisher"},
+        "pid": [{"@classid": "doi", "$": "10.48550/arxiv.2411.16792"}],
+    }}}}
+    paper = result_to_paper(entry, 0)
+    assert paper.license is None
+    assert paper.venue.publisher == "Example Publisher"
+
+
+def test_openaire_graph_record_maps_the_current_api_shape():
+    from app.openaire import result_to_paper
+
+    record = {
+        "id": "doi_dedup___::graph-paper",
+        "type": "publication",
+        "mainTitle": "A Graph API Paper",
+        "descriptions": ["An abstract from the current Graph endpoint."],
+        "publicationDate": "2025-04-02",
+        "publisher": "Example Press",
+        "pids": [
+            {"scheme": "doi", "value": "10.1000/graph-paper"},
+            {"scheme": "arxiv", "value": "arXiv:2501.00001"},
+        ],
+        "authors": [{
+            "fullName": "Ada Lovelace",
+            "pid": {"id": {"scheme": "orcid", "value": "0000-0001"}},
+        }],
+        "bestAccessRight": {"label": "OPEN"},
+        "subjects": [{"subject": {"scheme": "FOS", "value": "0202 electrical engineering"}}],
+        "container": {"name": "Journal of Graph Papers", "issnLinking": "1234-5678"},
+        "instances": [{
+            "type": "Article",
+            "license": "CC BY 4.0",
+            "urls": ["https://example.org/graph-paper.pdf"],
+            "accessRight": {"openAccessRoute": "gold", "label": "OPEN"},
+        }],
+    }
+
+    paper = result_to_paper(record, 0)
+    assert paper.id == "openaire:doi_dedup___::graph-paper"
+    assert paper.doi == "10.1000/graph-paper"
+    assert paper.arxiv_id == "2501.00001"
+    assert paper.pdf_url.endswith("graph-paper.pdf")
+    assert paper.venue.name == "Journal of Graph Papers"
+    assert paper.venue.publisher == "Example Press"
+    assert paper.license == "CC BY 4.0"
+    assert paper.subfield == "Electrical Engineering"
+    assert paper.authors[0].orcid == "0000-0001"
 
 
 def test_arxiv_doi_detection_is_narrow():
@@ -1011,6 +1066,42 @@ async def test_s2_never_raises_when_the_pool_is_dry(monkeypatch):
     assert await s2.fetch_by_arxiv_id("2411.16792") is None
 
 
+@pytest.mark.asyncio
+async def test_s2_negative_results_are_cached(monkeypatch):
+    from app import s2
+
+    calls = 0
+
+    async def missing(clean_id):
+        nonlocal calls
+        calls += 1
+        return None
+
+    monkeypatch.setattr(s2, "_fetch_uncached", missing)
+    assert await s2.fetch_by_arxiv_id("2411.16792") is None
+    assert await s2.fetch_by_arxiv_id("2411.16792") is None
+    assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_s2_expired_negative_records_can_retry(monkeypatch):
+    from app import s2
+
+    calls = 0
+
+    async def missing(clean_id):
+        nonlocal calls
+        calls += 1
+        return None
+
+    monkeypatch.setattr(s2, "_fetch_uncached", missing)
+    assert await s2.fetch_by_arxiv_id("2411.16792") is None
+    monkeypatch.setattr(s2.cache, "get", lambda key: None)
+    monkeypatch.setattr(s2.cache, "get_stale", lambda key: (s2._NEGATIVE, 999))
+    assert await s2.fetch_by_arxiv_id("2411.16792") is None
+    assert calls == 2
+
+
 def test_s2_enrichment_is_capped_per_search():
     """25 arXiv papers must not become 25 sequential lookups."""
     from app.s2 import MAX_PAPERS_PER_SEARCH, enrich_arxiv_papers
@@ -1051,6 +1142,14 @@ def test_cache_roundtrip():
     hit = cache.get(key)
     assert hit is not None
     assert hit[0] == {"results": [1, 2]}
+
+
+def test_cache_pruning_does_not_reenter_its_lock(monkeypatch):
+    from app import cache
+
+    monkeypatch.setattr(cache, "_PRUNE_EVERY", 1)
+    cache.set("prune-lock", {"ok": True})
+    assert cache.get("prune-lock")[0] == {"ok": True}
 
 
 def test_cache_expires_but_stale_reads_survive():
@@ -1118,6 +1217,8 @@ def test_glance_reports_citation_coverage():
     ])
     assert glance.papers_with_citations == 0
     assert glance.top_cited is None
+    assert glance.total_citations == 0
+    assert glance.median_citations is None
 
 
 def test_glance_median():
@@ -1467,12 +1568,13 @@ def test_all_sources_are_queried(monkeypatch):
     async def openaire(topic, **kw):
         called.append("openaire")
         return ([Paper(id="openaire:1", source="openaire", title="Broad hit",
-                       year=2024, doi="10.1/a")], 100)
+                       year=2024, doi="10.1/a", is_oa=True)], 100)
 
     async def hal(topic, **kw):
         called.append("hal")
         return ([Paper(id="hal:1", source="hal", title="PDF hit",
-                       year=2024, pdf_url="https://hal.science/x/document")], 50)
+                       year=2024, is_oa=True,
+                       pdf_url="https://hal.science/x/document")], 50)
 
     _mock_sources(monkeypatch, openaire=openaire, hal=hal)
 
@@ -1483,7 +1585,111 @@ def test_all_sources_are_queried(monkeypatch):
     titles = [p["title"] for p in body["papers"]]
     assert "Broad hit" in titles and "PDF hit" in titles
     assert body["meta"]["source"] == "openaire+hal"
-    assert body["meta"]["total_available"] == 100
+    assert body["meta"]["total_available"] == 2
+
+
+def test_snapshot_deduplicates_across_source_pages(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.models import Paper
+
+    first = Paper(
+        id="openaire:first", source="openaire", title="Shared paper",
+        year=2024, doi="10.1/shared-page", is_oa=True,
+    )
+    second = Paper(
+        id="openaire:second", source="openaire", title="Second paper",
+        year=2024, doi="10.1/second-page", is_oa=True,
+    )
+    duplicate = Paper(
+        id="arxiv:shared", source="arxiv", title="Shared paper",
+        year=2024, doi="10.1/shared-page", is_oa=True,
+        pdf_url="https://arxiv.org/pdf/shared",
+    )
+
+    async def openaire(topic, **kwargs):
+        return ([first] if kwargs["page"] == 1 else [second], 100)
+
+    async def arxiv(topic, **kwargs):
+        return ([] if kwargs["page"] == 1 else [duplicate], 100)
+
+    _mock_sources(monkeypatch, openaire=openaire, arxiv=arxiv)
+
+    with TestClient(app) as client:
+        page_one = client.get(
+            "/api/search", params={"topic": "test topic", "per_page": 1}
+        ).json()
+        page_two = client.get(
+            "/api/search", params={"topic": "test topic", "per_page": 1, "page": 2}
+        ).json()
+
+    assert [paper["title"] for paper in page_one["papers"]] == ["Shared paper"]
+    assert [paper["title"] for paper in page_two["papers"]] == ["Second paper"]
+    assert page_one["papers"][0]["id"] != page_two["papers"][0]["id"]
+
+
+def test_snapshot_does_not_fetch_pages_after_a_source_is_exhausted(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.models import Paper
+
+    calls: list[tuple[str, int]] = []
+
+    async def openaire(topic, **kwargs):
+        calls.append(("openaire", kwargs["page"]))
+        return ([Paper(
+            id="openaire:only", source="openaire", title="Only paper",
+            year=2024, is_oa=True,
+        )], 1)
+
+    async def hal(topic, **kwargs):
+        calls.append(("hal", kwargs["page"]))
+        title = "First HAL paper" if kwargs["page"] == 1 else "Second HAL paper"
+        return ([Paper(
+            id=f"hal:{kwargs['page']}", source="hal", title=title,
+            year=2024, is_oa=True,
+        )], 100)
+
+    _mock_sources(monkeypatch, openaire=openaire, hal=hal)
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/search", params={"topic": "test topic", "per_page": 1, "page": 3}
+        )
+
+    assert response.status_code == 200
+    assert ("openaire", 1) in calls
+    assert ("openaire", 2) not in calls
+    assert ("hal", 1) in calls and ("hal", 2) in calls
+
+
+def test_search_filters_unknown_oa_and_year_values(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.models import Paper
+
+    async def hal(topic, **kwargs):
+        return ([
+            Paper(id="hal:known", source="hal", title="Known", year=2024, is_oa=True),
+            Paper(id="hal:unknown", source="hal", title="Unknown", year=2024),
+            Paper(id="hal:old", source="hal", title="Old", year=2020, is_oa=True),
+        ], 3)
+
+    _mock_sources(monkeypatch, hal=hal)
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/search",
+            params={"topic": "test topic", "source": "hal", "min_year": 2024},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [paper["title"] for paper in body["papers"]] == ["Known"]
+    assert body["meta"]["total_available"] == 1
 
 
 def test_merged_results_are_deduplicated(monkeypatch):
@@ -1496,12 +1702,12 @@ def test_merged_results_are_deduplicated(monkeypatch):
     async def openaire(topic, **kw):
         return ([Paper(id="openaire:1", source="openaire",
                        title="Attention Is All You Need", year=2020,
-                       doi="10.1/attn")], 1)
+                       doi="10.1/attn", is_oa=True)], 1)
 
     async def arxiv(topic, **kw):
         return ([Paper(id="arxiv:1", source="arxiv",
                        title="Attention is all   you need", year=2020,
-                       pdf_url="https://arxiv.org/pdf/1")], 1)
+                       is_oa=True, pdf_url="https://arxiv.org/pdf/1")], 1)
 
     _mock_sources(monkeypatch, openaire=openaire, arxiv=arxiv)
 
@@ -1520,11 +1726,12 @@ def test_a_duplicate_may_upgrade_a_missing_pdf(monkeypatch):
 
     async def openaire(topic, **kw):
         return ([Paper(id="openaire:1", source="openaire", title="Shared",
-                       doi="10.1/shared")], 1)
+                       doi="10.1/shared", is_oa=True)], 1)
 
     async def arxiv(topic, **kw):
         return ([Paper(id="arxiv:1", source="arxiv", title="Shared",
-                       doi="10.1/shared", pdf_url="https://arxiv.org/pdf/9")], 1)
+                       doi="10.1/shared", is_oa=True,
+                       pdf_url="https://arxiv.org/pdf/9")], 1)
 
     _mock_sources(monkeypatch, openaire=openaire, arxiv=arxiv)
 
@@ -1546,7 +1753,8 @@ def test_a_failing_source_does_not_sink_the_search(monkeypatch):
         raise OpenaireError("network", "down", status=502)
 
     async def hal(topic, **kw):
-        return ([Paper(id="hal:1", source="hal", title="Survivor", year=2024)], 1)
+        return ([Paper(id="hal:1", source="hal", title="Survivor", year=2024,
+                       is_oa=True)], 1)
 
     _mock_sources(monkeypatch, openaire=dead, hal=hal)
 
@@ -1582,7 +1790,8 @@ def test_an_untyped_source_exception_does_not_sink_the_search(monkeypatch):
         raise AttributeError("'dict' object has no attribute 'metadata'")
 
     async def hal(topic, **kw):
-        return ([Paper(id="hal:1", source="hal", title="Survivor", year=2024)], 1)
+        return ([Paper(id="hal:1", source="hal", title="Survivor", year=2024,
+                       is_oa=True)], 1)
 
     _mock_sources(monkeypatch, openaire=explodes, hal=hal)
 
@@ -1731,6 +1940,7 @@ def test_false_title_merge_keeps_both_papers(monkeypatch):
             id="openaire:blog", source="openaire",
             title="Attention Is All You Need", year=2023,
             doi="10.17176/20230414-190229-0",
+            is_oa=True,
             authors=[{"name": "Krönke, Christoph"}],
         )], 1)
 
@@ -1739,6 +1949,7 @@ def test_false_title_merge_keeps_both_papers(monkeypatch):
             id="inspire:paper", source="inspire",
             title="Attention Is All You Need", year=2017,
             arxiv_id="1706.03762", cited_by_count=662,
+            is_oa=True,
             citation_source="INSPIRE-HEP",
             authors=[
                 {"name": "Vaswani, Ashish"},
@@ -1862,8 +2073,9 @@ def test_pdf_only_filter_runs_after_enrichment(monkeypatch):
     async def ok_hal(topic, **kwargs):
         return ([
             Paper(id="hal:1", source="hal", title="With PDF", year=2024,
-                  pdf_url="https://hal.science/x/document"),
-            Paper(id="hal:2", source="hal", title="No PDF", year=2024),
+                  is_oa=True, pdf_url="https://hal.science/x/document"),
+            Paper(id="hal:2", source="hal", title="No PDF", year=2024,
+                  is_oa=True),
         ], 2)
 
     monkeypatch.setattr(main_mod.hal_mod, "search_hal", ok_hal)

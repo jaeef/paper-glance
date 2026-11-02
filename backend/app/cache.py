@@ -13,7 +13,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import tempfile
 import threading
 import time
@@ -53,16 +52,17 @@ def _path(key: str) -> Path:
 def get(key: str) -> tuple[Any, float] | None:
     """Return (payload, age_seconds) if present and fresh enough."""
     path = _path(key)
-    try:
-        stat = path.stat()
-    except OSError:
+    if not path.is_file():
         return None
     try:
         envelope = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+        if not isinstance(envelope, dict):
+            return None
+        ttl = float(envelope.get("ttl", WORKS_TTL))
+        cached_at = float(envelope.get("cached_at", 0))
+    except (json.JSONDecodeError, OSError, TypeError, ValueError):
         return None
-    ttl = float(envelope.get("ttl", WORKS_TTL))
-    age = time.time() - float(envelope.get("cached_at", 0))
+    age = time.time() - cached_at
     if age > ttl:
         return None
     return envelope.get("payload"), age
@@ -74,13 +74,17 @@ def get_stale(key: str) -> tuple[Any, float] | None:
     path = _path(key)
     try:
         envelope = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+        if not isinstance(envelope, dict):
+            return None
+        cached_at = float(envelope.get("cached_at", 0))
+    except (json.JSONDecodeError, OSError, TypeError, ValueError):
         return None
-    return envelope.get("payload"), time.time() - float(envelope.get("cached_at", 0))
+    return envelope.get("payload"), time.time() - cached_at
 
 
 def set(key: str, payload: Any, ttl: float = WORKS_TTL, namespace: str = "") -> None:
     global _writes_since_prune
+    should_prune = False
     with _LOCK:
         try:
             CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -106,8 +110,13 @@ def set(key: str, payload: Any, ttl: float = WORKS_TTL, namespace: str = "") -> 
 
         _writes_since_prune += 1
         if _writes_since_prune >= _PRUNE_EVERY:
-            prune()
             _writes_since_prune = 0
+            should_prune = True
+
+    # Do not call prune while holding _LOCK. prune() acquires the same lock and
+    # threading.Lock is deliberately non-reentrant.
+    if should_prune:
+        prune()
 
 
 def prune() -> int:
@@ -131,8 +140,10 @@ def prune() -> int:
             for mtime, path in entries:
                 try:
                     envelope = json.loads(path.read_text(encoding="utf-8"))
+                    if not isinstance(envelope, dict):
+                        raise ValueError("cache envelope is not an object")
                     ttl = float(envelope.get("ttl", WORKS_TTL))
-                except (json.JSONDecodeError, OSError):
+                except (json.JSONDecodeError, OSError, TypeError, ValueError):
                     path.unlink(missing_ok=True)
                     removed += 1
                     continue
@@ -150,8 +161,6 @@ def prune() -> int:
         except OSError:
             pass
     return removed
-
-
 def stats() -> dict[str, Any]:
     try:
         paths = list(CACHE_DIR.glob("*.json"))
@@ -172,6 +181,7 @@ def stats() -> dict[str, Any]:
 
 
 def clear() -> int:
+    global _writes_since_prune
     with _LOCK:
         removed = 0
         for path in list(CACHE_DIR.glob("*")):
@@ -180,19 +190,5 @@ def clear() -> int:
                 removed += 1
             except OSError:
                 pass
+        _writes_since_prune = 0
     return removed
-
-
-# ---------------------------------------------------------------------------
-# Budget ledger -- REMOVED
-# ---------------------------------------------------------------------------
-# read_budget / write_budget / bump_counter existed to track an OpenAlex USD
-# allowance. OpenAlex was removed from the product (its keyless pool ended and
-# the API now requires a key), which made the ledger unreachable: nothing in
-# app/ ever called these three functions. They were dead code that read as a
-# live cost-control mechanism, and a stale budget.json with OpenAlex-era
-# values sat on disk implying spend was still being tracked.
-#
-# Every remaining source is keyless and unmetered, so there is nothing to
-# meter. If a metered provider is ever added back, it needs a real ledger
-# wired into the request path, not three orphaned helpers.

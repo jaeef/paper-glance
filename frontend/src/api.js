@@ -79,7 +79,7 @@ async function request(path, options = {}) {
   return response.json()
 }
 
-export function searchPapers({ topic, minYear, maxYear, sort, perPage, page, oaOnly, pdfOnly, workType, source }) {
+export function searchPapers({ topic, minYear, maxYear, sort, perPage, page, oaOnly, pdfOnly, workType, source, signal }) {
   const params = new URLSearchParams()
   params.set('topic', topic)
   if (minYear) params.set('min_year', minYear)
@@ -91,7 +91,7 @@ export function searchPapers({ topic, minYear, maxYear, sort, perPage, page, oaO
   if (pdfOnly) params.set('pdf_only', 'true')
   if (workType && workType !== 'any') params.set('work_type', workType)
   if (source && source !== 'all') params.set('source', source)
-  return request(`/api/search?${params.toString()}`)
+  return request(`/api/search?${params.toString()}`, { signal })
 }
 
 export const getHealth = () => request('/api/health')
