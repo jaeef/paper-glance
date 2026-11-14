@@ -159,7 +159,7 @@ npm --prefix frontend run test:fast
 ## Constraints
 
 - **Localhost only.** Bind `127.0.0.1`. arXiv permits personal download but forbids serving its papers from a server, so this is architectural, not a default.
-- **Single user.** No auth, one shared JSON store, one shared library. Do not expose `/api/cache/clear` or the sets endpoints to a network you do not control.
+- **Single user.** No auth, one shared JSON store. Do not expose `/api/cache/clear` or the sets endpoints to a network you do not control.
 - **No PDF hosting.** Rows link to the copy the source offers. Nothing is rehosted or proxied.
 - **No fabricated metadata.** Optional fields serialize as `null`. Missing data renders as absent. No quartile or ranking badges, because no free API provides them.
 

@@ -31,7 +31,7 @@ def _now() -> str:
 
 
 def read_json(path: Path, root: str) -> dict[str, Any]:
-    """Load a {root: {...}} JSON index. Shared by sets and the reading library."""
+    """Load a {root: {...}} JSON index. Used by saved sets."""
     if not path.exists():
         return {root: {}}
     try:

@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import re
 import os
-import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -58,10 +57,6 @@ from .sources import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
-
-LIBRARY_FILE = BASE_DIR / "data" / "library.json"
-LIBRARY_STATUSES = {"to_read", "reading", "done", "skipped"}
-_LIBRARY_LOCK = threading.Lock()
 
 app = FastAPI(
     title="Paper Glance API",
@@ -218,62 +213,6 @@ def _normalize_arxiv(arxiv_id: str | None) -> str | None:
         return None
     value = re.sub(r"v\d+$", "", arxiv_id.strip().lower())
     return value or None
-
-
-def _library_key(paper: Paper) -> str:
-    doi = _normalize_doi(paper.doi)
-    if doi:
-        return "doi:" + doi
-    arxiv_id = _normalize_arxiv(paper.arxiv_id)
-    if arxiv_id:
-        return "arxiv:" + arxiv_id
-    return "id:" + paper.id
-
-
-def _load_library() -> dict[str, Any]:
-    return store.read_json(LIBRARY_FILE, "items")
-
-
-def _save_library(data: dict[str, Any]) -> None:
-    store.write_json(LIBRARY_FILE, data)
-
-
-def _clean_library_tags(tags: Any) -> list[str]:
-    if tags is None:
-        return []
-    if not isinstance(tags, list):
-        raise HTTPException(status_code=400, detail="tags must be a list.")
-    cleaned: list[str] = []
-    seen: set[str] = set()
-    for tag in tags:
-        if not isinstance(tag, str):
-            continue
-        value = " ".join(tag.strip().split())
-        folded = value.casefold()
-        if not value or folded in seen:
-            continue
-        seen.add(folded)
-        cleaned.append(value[:40])
-        if len(cleaned) >= 20:
-            break
-    return cleaned
-
-
-def _library_summary(record: dict[str, Any], key: str | None = None) -> dict[str, Any]:
-    paper = record.get("paper") if isinstance(record.get("paper"), dict) else {}
-    return {
-        "key": key or record.get("key"),
-        "title": paper.get("title"),
-        "year": paper.get("year"),
-        "doi": paper.get("doi"),
-        "arxiv_id": paper.get("arxiv_id"),
-        "source": paper.get("source"),
-        "status": record.get("status"),
-        "tags": record.get("tags") or [],
-        "note": record.get("note"),
-        "created_at": record.get("created_at"),
-        "updated_at": record.get("updated_at"),
-    }
 
 
 def _family_names(paper: Paper) -> set[str]:
@@ -1137,81 +1076,6 @@ async def search(
 async def glance(payload: GlanceRequest) -> Glance:
     """Compute set-level insight for an arbitrary paper list, saved or not."""
     return compute_glance(_papers_from_payload(payload.papers))
-
-
-@app.get("/api/library")
-async def list_library() -> dict:
-    with _LIBRARY_LOCK:
-        data = _load_library()
-    items = [
-        _library_summary(record, key)
-        for key, record in data["items"].items()
-        if isinstance(record, dict)
-    ]
-    items.sort(key=lambda item: item.get("updated_at") or "", reverse=True)
-    return {"items": items, "count": len(items)}
-
-
-@app.put("/api/library")
-async def upsert_library(payload: dict) -> dict:
-    raw_paper = payload.get("paper")
-    if not isinstance(raw_paper, dict):
-        raise HTTPException(status_code=400, detail="paper is required.")
-    try:
-        paper = Paper.model_validate(raw_paper)
-    except Exception:
-        raise HTTPException(status_code=400, detail="paper is invalid.")
-    key = _library_key(paper)
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    with _LIBRARY_LOCK:
-        data = _load_library()
-        existing = data["items"].get(key)
-        record = existing if isinstance(existing, dict) else {}
-        status = payload["status"] if "status" in payload else record.get("status")
-        if status is not None and (
-            not isinstance(status, str) or status not in LIBRARY_STATUSES
-        ):
-            raise HTTPException(status_code=400, detail="Invalid reading status.")
-        raw_tags = payload["tags"] if "tags" in payload else record.get("tags") or []
-        tags = _clean_library_tags(raw_tags)
-        note = payload["note"] if "note" in payload else record.get("note")
-        if note is not None and not isinstance(note, str):
-            raise HTTPException(status_code=400, detail="note must be text.")
-        note = note.strip() if isinstance(note, str) else None
-        if note == "":
-            note = None
-        if note and len(note) > 10000:
-            raise HTTPException(status_code=400, detail="note is too long.")
-        if status is None and not tags and note is None:
-            if existing is not None:
-                data["items"].pop(key, None)
-                _save_library(data)
-            return {"key": key, "deleted": True}
-        if existing is None and len(data["items"]) >= 5000:
-            raise HTTPException(status_code=413, detail="Library is full.")
-        saved = {
-            "key": key,
-            "paper": paper.model_dump(),
-            "status": status,
-            "tags": tags,
-            "note": note,
-            "created_at": record.get("created_at") or now,
-            "updated_at": now,
-        }
-        data["items"][key] = saved
-        _save_library(data)
-    return _library_summary(saved)
-
-
-@app.delete("/api/library")
-async def delete_library(key: str = Query(..., min_length=1)) -> dict:
-    with _LIBRARY_LOCK:
-        data = _load_library()
-        if key not in data["items"]:
-            raise HTTPException(status_code=404, detail="Library item not found.")
-        data["items"].pop(key, None)
-        _save_library(data)
-    return {"deleted": key}
 
 
 @app.get("/api/sets")
