@@ -12,6 +12,7 @@ import {
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Banner } from './ui/feedback'
+import { getLibrary, saveLibraryItem, deleteLibraryItem } from '../api'
 
 function Meta({ k, v, title }) {
   // A field with no value renders as absent, not as an empty cell. This is
@@ -125,8 +126,7 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
       setAnnotationsReady(true)
       return undefined
     }
-    fetch('/api/library')
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('library'))))
+    getLibrary()
       .then((data) => {
         if (!active) return
         const items = Array.isArray(data.items) ? data.items : []
@@ -172,13 +172,7 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
     setAnnotationSaving(true)
     setAnnotationMessage(null)
     try {
-      const response = await fetch('/api/library', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paper, status: nextStatus, tags: nextTags, note: nextNote }),
-      })
-      if (!response.ok) throw new Error('save')
-      const saved = await response.json()
+      const saved = await saveLibraryItem({ paper, status: nextStatus, tags: nextTags, note: nextNote })
       if (saved.deleted) {
         setAnnotation({ status: null, tags: [], note: null })
         setNoteDraft('')
@@ -206,10 +200,8 @@ export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
     setAnnotationSaving(true)
     setAnnotationMessage(null)
     try {
-      const response = await fetch(`/api/library?key=${encodeURIComponent(key)}`, {
-        method: 'DELETE',
-      })
-      if (!response.ok && response.status !== 404) throw new Error('clear')
+      // 404 means there was nothing to clear, which is the outcome we want.
+      await deleteLibraryItem(key).catch((err) => { if (err.status !== 404) throw err })
       setAnnotation({ status: null, tags: [], note: null })
       setNoteDraft('')
       setLibraryItems((items) => items.filter((item) => item.key !== key))

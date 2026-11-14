@@ -321,10 +321,17 @@ export default function App() {
 
   // ---------- selection + keyboard ----------
 
-  const ordered = useMemo(
-    () => (viewingSet ? viewingSet.papers : papers),
-    [viewingSet, papers],
+  // The glance chart can act as a lens: a field and/or year range picked there
+  // filters the table across the whole snapshot, not just the current page.
+  const [lens, setLens] = useState(null)
+  const basePapers = viewingSet ? viewingSet.papers : papers
+  const displayedGlance = viewingSet ? viewingSet.glance : glance
+  const displayedGlancePapers = viewingSet ? viewingSet.papers : glancePapers
+  const displayedPapers = useMemo(
+    () => (lens ? displayedGlancePapers.filter((p) => lens.ids.has(p.id)) : basePapers),
+    [lens, displayedGlancePapers, basePapers],
   )
+  const ordered = displayedPapers
 
   const move = useCallback(
     (delta) => {
@@ -382,7 +389,8 @@ export default function App() {
 
   async function handleSave(name) {
     const currentTopic = activeParams?.topic || draft.topic.trim() || 'Untitled set'
-    const papersToSave = viewingSet ? viewingSet.papers : papers
+    // Saving while the chart lens is on keeps exactly what the table shows.
+    const papersToSave = displayedPapers
     if (!papersToSave.length) return null
     const saved = await saveSet({
       name: name || currentTopic,
@@ -455,10 +463,7 @@ export default function App() {
 
   // ---------- pagination & displayed results ----------
 
-  const displayedPapers = viewingSet ? viewingSet.papers : papers
-  const displayedGlance = viewingSet ? viewingSet.glance : glance
-  const displayedGlancePapers = viewingSet ? viewingSet.papers : glancePapers
-  const hasResults = displayedPapers.length > 0
+  const hasResults = basePapers.length > 0
   const canSaveNow = hasResults && !loading
   const currentPerPage = Number(activeParams?.perPage || draft.perPage || 25)
 
@@ -475,7 +480,7 @@ export default function App() {
     return Math.max(1, Math.min(maxRealisticPages, calculated))
   }, [meta, papers.length, page, currentPerPage])
 
-  const pageOffset = viewingSet ? 0 : (page - 1) * currentPerPage
+  const pageOffset = viewingSet || lens ? 0 : (page - 1) * currentPerPage
   const isPaging = loading && papers.length > 0 && loadingTarget?.action !== 'search'
   const isInitialSearch = loading && (!papers.length || loadingTarget?.action === 'search')
 
@@ -711,6 +716,7 @@ export default function App() {
               setSelectedId(p.id)
               setDetail(p)
             }}
+            onLens={setLens}
           />
 
           {/* Comfort 1-line Abstract Table (Triage Surface) */}
@@ -757,7 +763,7 @@ export default function App() {
           </div>
 
           {/* Shadcn-style Pagination (Only for active multi-page search) */}
-          {!viewingSet && meta && totalPages > 1 && (
+          {!viewingSet && !lens && meta && totalPages > 1 && (
             <Pagination
               page={page}
               totalPages={totalPages}

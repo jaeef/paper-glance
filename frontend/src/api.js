@@ -115,4 +115,12 @@ export const renameSet = (id, name) =>
 
 export const exportUrl = (id, format) => `/api/sets/${encodeURIComponent(id)}/export?format=${format}`
 
+export const getLibrary = () => request('/api/library')
+
+export const saveLibraryItem = (item) =>
+  request('/api/library', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(item) })
+
+export const deleteLibraryItem = (key) =>
+  request(`/api/library?key=${encodeURIComponent(key)}`, { method: 'DELETE' })
+
 export { ApiError }

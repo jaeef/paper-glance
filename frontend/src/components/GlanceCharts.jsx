@@ -1,14 +1,12 @@
 import {
-  ResponsiveContainer, BarChart, Bar, Cell,
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts'
 import { fmtCompact, fmtInt } from '../lib/format'
 
 /**
- * Set-level analytics for the glance strip. Purely client-side: everything
- * is computed from the papers already on screen, so the backend stays
- * untouched. Loaded lazily -- recharts is heavy and most visits stop at
- * the strip itself.
+ * Secondary views for the glance strip, computed client-side from the papers
+ * already on screen. Lazy-loaded: recharts is heavy and most visits stop at
+ * the constellation itself.
  */
 
 const tooltipStyle = {
@@ -21,121 +19,98 @@ const tooltipStyle = {
   padding: '6px 10px',
 }
 
-// Must stay equal to MAX_CLUSTERS in backend/app/insights.py and the
-// CLUSTER_VARS length in GlanceStrip.jsx.
-const CLUSTER_COUNT = 8
-
-function shortName(name, max = 16) {
-  return name.length > max ? `${name.slice(0, max - 1)}…` : name
-}
+const axis = { tick: { fill: 'var(--ink-3)', fontSize: 10 }, tickLine: false }
 
 export default function GlanceCharts({ rows, papers }) {
   if (!rows?.length) return null
 
-  // --cluster-1..8 exists to match MAX_CLUSTERS=8 on the server and
-  // CLUSTER_VARS in GlanceStrip. `% 7` here would hand the eighth field the
-  // first field's colour.
-  const fieldData = rows.map((row, index) => ({
-    name: shortName(row.name),
-    papers: row.papers.length,
-    fill: row.isOther ? 'var(--ink-3)' : `var(--cluster-${(index % CLUSTER_COUNT) + 1})`,
-  }))
-
-  const byYear = new Map()
-  for (const paper of papers || []) {
-    if (!paper.year) continue
-    if (!byYear.has(paper.year)) byYear.set(paper.year, { year: paper.year, citations: 0, papers: 0 })
-    const entry = byYear.get(paper.year)
-    entry.citations += paper.cited_by_count || 0
-    entry.papers += 1
+  const years = (papers || []).map((p) => p.year).filter(Boolean)
+  if (!years.length) {
+    return <p className="col-span-full text-sm text-ink-3 py-6 text-center">No publication years.</p>
   }
-  const yearData = [...byYear.values()].sort((a, b) => a.year - b.year)
-  const maxCites = Math.max(0, ...yearData.map((d) => d.citations))
+  const min = Math.min(...years)
+  const max = Math.max(...years)
+
+  // One entry per year, zero-filled, so the river never jumps across gaps.
+  const data = []
+  const index = new Map()
+  for (let y = min; y <= max; y++) {
+    const entry = { year: y, citations: 0, papers: 0 }
+    rows.forEach((_, i) => { entry[`r${i}`] = 0 })
+    index.set(y, entry)
+    data.push(entry)
+  }
+  rows.forEach((row, i) => {
+    for (const p of row.papers) {
+      const entry = p.year && index.get(p.year)
+      if (!entry) continue
+      entry[`r${i}`] += 1
+      entry.papers += 1
+      entry.citations += p.cited_by_count || 0
+    }
+  })
+  const anyCites = data.some((d) => d.citations > 0)
 
   return (
     <>
-      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md" role="group" aria-label="Papers by research field">
-        <h3 className="micro mb-2">Papers by field</h3>
-        <ResponsiveContainer width="100%" height={160}>
-          <BarChart data={fieldData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }} accessibilityLayer>
-            <CartesianGrid stroke="var(--rule)" vertical={false} strokeDasharray="3 3" />
-            <XAxis
-              dataKey="name"
-              tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
-              tickLine={false}
-              axisLine={{ stroke: 'var(--rule)' }}
-              interval={fieldData.length <= 8 ? 0 : 'preserveStartEnd'}
-              angle={-20}
-              textAnchor="end"
-              height={44}
-            />
-            <YAxis
-              tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
-              tickLine={false}
-              axisLine={false}
-              allowDecimals={false}
-            />
+      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md" role="group" aria-label="Field river: how the mix of fields shifts by year">
+        <h3 className="micro mb-1">Field river</h3>
+        <p className="text-xs text-ink-3 mb-2">How the mix of fields shifts year by year.</p>
+        <ResponsiveContainer width="100%" height={180}>
+          <AreaChart data={data} stackOffset="wiggle" margin={{ top: 4, right: 4, left: 4, bottom: 0 }} accessibilityLayer>
+            <XAxis dataKey="year" {...axis} axisLine={{ stroke: 'var(--rule)' }} interval="preserveStartEnd" minTickGap={18} />
+            <YAxis hide />
             <Tooltip
               contentStyle={tooltipStyle}
-              itemStyle={{ color: 'var(--ink-2)' }}
+              itemStyle={{ color: 'var(--ink-2)', padding: 0 }}
               labelStyle={{ color: 'var(--foreground)', fontWeight: 600 }}
-              cursor={{ fill: 'var(--accent-wash)' }}
-              formatter={(v) => fmtInt(v)}
+              formatter={(v, name) => (v ? [fmtInt(v), name] : [null, null])}
             />
-            <Bar dataKey="papers" radius={[4, 4, 0, 0]} maxBarSize={36}>
-              {fieldData.map((entry, i) => (
-                <Cell key={i} fill={entry.fill} fillOpacity={0.85} />
-              ))}
-            </Bar>
-          </BarChart>
+            {rows.map((row, i) => (
+              <Area
+                key={row.name}
+                type="monotone"
+                dataKey={`r${i}`}
+                name={row.name}
+                stackId="river"
+                stroke={row.color}
+                strokeWidth={1}
+                fill={row.color}
+                fillOpacity={0.55}
+                isAnimationActive
+              />
+            ))}
+          </AreaChart>
         </ResponsiveContainer>
       </div>
 
-      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md" role="group" aria-label="Citations over time">
-        <h3 className="micro mb-2">Citations over time</h3>
-        {yearData.length === 0 ? (
-          <p className="text-sm text-ink-3 py-6 text-center">No publication years.</p>
+      <div className="min-w-0 p-3 bg-surface border border-rule rounded-md" role="group" aria-label="Citation gravity by publication year">
+        <h3 className="micro mb-1">Citation gravity</h3>
+        <p className="text-xs text-ink-3 mb-2">Citations held by papers from each year.</p>
+        {anyCites ? (
+          <ResponsiveContainer width="100%" height={180}>
+            <AreaChart data={data} margin={{ top: 4, right: 8, left: -12, bottom: 0 }} accessibilityLayer>
+              <defs>
+                <linearGradient id="gravity" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.45} />
+                  <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--rule)" vertical={false} strokeDasharray="3 3" />
+              <XAxis dataKey="year" {...axis} axisLine={{ stroke: 'var(--rule)' }} interval="preserveStartEnd" minTickGap={18} />
+              <YAxis {...axis} axisLine={false} tickFormatter={(v) => fmtCompact(v)} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                itemStyle={{ color: 'var(--ink-2)' }}
+                labelStyle={{ color: 'var(--foreground)', fontWeight: 600 }}
+                cursor={{ stroke: 'var(--rule-strong)' }}
+                formatter={(v, name) => [fmtCompact(v), name === 'citations' ? 'citations' : 'papers']}
+              />
+              <Area type="monotone" dataKey="citations" stroke="var(--accent)" strokeWidth={2} fill="url(#gravity)" />
+            </AreaChart>
+          </ResponsiveContainer>
         ) : (
-        <ResponsiveContainer width="100%" height={160}>
-          <LineChart data={yearData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }} accessibilityLayer>
-            <CartesianGrid stroke="var(--rule)" vertical={false} strokeDasharray="3 3" />
-            <XAxis
-              dataKey="year"
-              tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
-              tickLine={false}
-              axisLine={{ stroke: 'var(--rule)' }}
-              angle={-30}
-              textAnchor="end"
-              height={40}
-              interval="preserveStartEnd"
-            />
-            <YAxis
-              tick={{ fill: 'var(--ink-3)', fontSize: 10 }}
-              tickLine={false}
-              axisLine={false}
-              domain={[0, Math.max(1, maxCites)]}
-              tickFormatter={(v) => fmtCompact(v)}
-            />
-            <Tooltip
-              contentStyle={tooltipStyle}
-              itemStyle={{ color: 'var(--ink-2)' }}
-              labelStyle={{ color: 'var(--foreground)', fontWeight: 600 }}
-              cursor={{ stroke: 'var(--rule-strong)' }}
-              formatter={(v) => fmtCompact(v)}
-            />
-            <Line
-              type="monotone"
-              dataKey="citations"
-              stroke="var(--accent)"
-              strokeWidth={2}
-              dot={{ r: 2.5, fill: 'var(--accent)', strokeWidth: 0 }}
-              activeDot={{ r: 4, fill: 'var(--accent-hover)', strokeWidth: 0 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-        )}
-        {yearData.length > 0 && maxCites === 0 && (
-          <p className="text-xs text-ink-3 mt-2 text-center">No citation data for this set.</p>
+          <p className="text-sm text-ink-3 py-6 text-center">No citation data for this set.</p>
         )}
       </div>
     </>
