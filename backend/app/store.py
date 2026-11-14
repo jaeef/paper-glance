@@ -30,38 +30,47 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _load() -> dict[str, Any]:
-    if not SETS_FILE.exists():
-        return {"sets": {}}
+def read_json(path: Path, root: str) -> dict[str, Any]:
+    """Load a {root: {...}} JSON index. Shared by sets and the reading library."""
+    if not path.exists():
+        return {root: {}}
     try:
-        raw = json.loads(SETS_FILE.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         # A corrupt index must not brick the tool. Preserve it for inspection
         # and continue with an empty store.
         try:
-            SETS_FILE.replace(SETS_FILE.with_suffix(".corrupt.json"))
+            path.replace(path.with_suffix(".corrupt.json"))
         except OSError:
             pass
-        return {"sets": {}}
-    if not isinstance(raw, dict) or not isinstance(raw.get("sets"), dict):
-        return {"sets": {}}
+        return {root: {}}
+    if not isinstance(raw, dict) or not isinstance(raw.get(root), dict):
+        return {root: {}}
     return raw
 
 
-def _save(data: dict[str, Any]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    # Atomic write: a crash mid-write must not destroy the user's sets.
-    fd, tmp_path = tempfile.mkstemp(dir=str(DATA_DIR), suffix=".tmp")
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic write: a crash mid-write must not destroy the user's data.
+    fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, separators=(",", ":"))
-        os.replace(tmp_path, SETS_FILE)
+        os.replace(tmp_path, path)
     except Exception:
         try:
             os.unlink(tmp_path)
         except OSError:
             pass
         raise
+
+
+def _load() -> dict[str, Any]:
+    return read_json(SETS_FILE, "sets")
+
+
+def _save(data: dict[str, Any]) -> None:
+    write_json(SETS_FILE, data)
 
 
 def summarise(record: dict[str, Any]) -> SavedSetSummary:

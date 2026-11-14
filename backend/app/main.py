@@ -11,10 +11,8 @@ because it was downloading PDFs, and bulk PDF download was cut after measuring a
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import os
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -233,34 +231,11 @@ def _library_key(paper: Paper) -> str:
 
 
 def _load_library() -> dict[str, Any]:
-    if not LIBRARY_FILE.exists():
-        return {"items": {}}
-    try:
-        raw = json.loads(LIBRARY_FILE.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        try:
-            LIBRARY_FILE.replace(LIBRARY_FILE.with_suffix(".corrupt.json"))
-        except OSError:
-            pass
-        return {"items": {}}
-    if not isinstance(raw, dict) or not isinstance(raw.get("items"), dict):
-        return {"items": {}}
-    return raw
+    return store.read_json(LIBRARY_FILE, "items")
 
 
 def _save_library(data: dict[str, Any]) -> None:
-    LIBRARY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=str(LIBRARY_FILE.parent), suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, separators=(",", ":"))
-        os.replace(tmp_path, LIBRARY_FILE)
-    except Exception:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
+    store.write_json(LIBRARY_FILE, data)
 
 
 def _clean_library_tags(tags: Any) -> list[str]:
@@ -793,7 +768,7 @@ async def _search_page_snapshot_impl(
     started = time.perf_counter()
     normalized_topic = " ".join(topic.strip().lower().split())
     snapshot_key = cache.make_key(
-        "api:snapshot-cache:v2",
+        "api:snapshot-cache:v3",  # v3: subfield fixes (HAL, EPMC, arXiv, OpenReview)
         {
             "topic": normalized_topic,
             "source": source,
@@ -1041,7 +1016,7 @@ async def _search_page_snapshot_impl(
             "contributing": contributing,
         },
         ttl=cache.WORKS_TTL,
-        namespace="api:snapshot-cache:v2",
+        namespace="api:snapshot-cache:v3",  # v3: subfield fixes (HAL, EPMC, arXiv, OpenReview)
     )
 
     served_from_cache = bool(cached_snapshot and rounds == 0)

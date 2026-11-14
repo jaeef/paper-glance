@@ -150,13 +150,16 @@ def _pdf_url(note: dict[str, Any]) -> str | None:
     return None
 
 
-def _subfield(note: dict[str, Any], keywords: list[str]) -> str | None:
+def _subfield(note: dict[str, Any]) -> str:
+    # Only the venue's curated primary area is a field. Author keywords are
+    # free text ("Steering Vectors", "LLM") and turned every paper into its own
+    # one-paper row on the chart.
     primary = _text(_content(note, "primary_area"))
-    if not primary and keywords:
-        primary = keywords[0]
     if primary:
+        primary = primary.replace("_", " ")
         return primary[:1].upper() + primary[1:]
-    return None
+    # OpenReview hosts ML venues; the paper's domain is the honest fallback.
+    return "Computer Science"
 
 
 def result_to_paper(note: dict[str, Any], index: int) -> Paper | None:
@@ -179,7 +182,7 @@ def result_to_paper(note: dict[str, Any], index: int) -> Paper | None:
         for name in _string_list(_content(note, "authors"))[:25]
     ]
     keywords = _string_list(_content(note, "keywords"))[:8]
-    subfield = _subfield(note, keywords)
+    subfield = _subfield(note)
     publication_date, year = _date_parts(note)
     venue = _venue(note)
     pdf_url = _pdf_url(note)

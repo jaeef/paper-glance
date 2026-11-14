@@ -102,8 +102,8 @@ EPMC_RECORD = {
                     "journal": {"title": "Medical Image Analysis", "issn": "0958-1119"}},
     "keywordList": {"keyword": ["super-resolution", "diffusion"]},
     "meshHeadingList": {"meshHeading": [
-        {"descriptorName": "Image Processing, Computer-Assisted",
-         "majorTopic": "Artificial Intelligence"}]},
+        {"descriptorName": "Humans", "majorTopic_YN": "N"},
+        {"descriptorName": "Artificial Intelligence", "majorTopic_YN": "Y"}]},
     "fullTextUrlList": {"fullTextUrl": [
         {"availability": "Open access", "availabilityCode": "OA", "documentStyle": "html",
          "url": "https://europepmc.org/articles/PMC13148435"},
@@ -2200,3 +2200,14 @@ def test_there_is_no_path_traversal_surface():
                         "/api/works/anything/pdf"):
             response = client.get(attempt, follow_redirects=False)
             assert response.status_code == 404, f"{attempt} -> {response.status_code}"
+
+
+def test_subfield_fallbacks_use_each_sources_own_taxonomy():
+    from app import arxiv, hal
+
+    # HAL deposits without an FOS keyword fall back to the top-level domain.
+    assert hal._domain(["1.info.info-ai", "0.info"]) == "Computer Science"
+    assert hal._domain(["0.unknown"]) is None
+    # Unmapped arXiv categories read as a discipline, never as a raw code.
+    assert arxiv._label_for_category("q-bio.QM") == "Quantitative Biology"
+    assert arxiv._label_for_category("cs.CV") == "Computer Vision"

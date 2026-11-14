@@ -120,8 +120,9 @@ def _keywords(record: dict[str, Any]) -> tuple[str | None, list[str]]:
             term = entry.get("descriptorName")
             if isinstance(term, str) and term:
                 topics.append(term)
-            if subfield is None and isinstance(entry.get("majorTopic"), str):
-                subfield = entry["majorTopic"]
+            # Europe PMC flags the paper's main subjects with majorTopic_YN.
+            if subfield is None and entry.get("majorTopic_YN") == "Y" and isinstance(term, str):
+                subfield = term
         elif isinstance(entry, str):
             topics.append(entry)
 

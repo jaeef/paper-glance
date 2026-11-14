@@ -61,6 +61,26 @@ _FOS_LABELS = {
     "medicine": "Medicine",
 }
 
+# HAL's own discipline tree (domain_s like "0.info" / "1.info.info-ai"). Most
+# deposits carry no FOS keyword, so the top-level domain is the fallback row.
+_DOMAIN_LABELS = {
+    "info": "Computer Science", "math": "Mathematics", "phys": "Physics",
+    "spi": "Engineering Sciences", "sdv": "Life Sciences", "chim": "Chemistry",
+    "sde": "Environmental Sciences", "sdu": "Earth and Planetary Sciences",
+    "shs": "Humanities and Social Sciences", "stat": "Statistics",
+    "scco": "Cognitive Science", "qfin": "Quantitative Finance",
+    "nlin": "Nonlinear Sciences", "stic": "Information Sciences",
+}
+
+
+def _domain(values: Any) -> str | None:
+    for raw in values if isinstance(values, list) else []:
+        if isinstance(raw, str) and raw.startswith("0."):
+            label = _DOMAIN_LABELS.get(raw[2:])
+            if label:
+                return label
+    return None
+
 
 class HalError(Exception):
     def __init__(self, kind: str, message: str, status: int = 502):
@@ -163,6 +183,7 @@ def result_to_paper(doc: dict[str, Any], index: int) -> Paper | None:
         venue = VenueSignals(name="HAL (open archive)", type="repository", is_oa=True)
 
     subfield, keywords = _keywords(doc.get("keyword_s"))
+    subfield = subfield or _domain(doc.get("domain_s"))
     doc_type = _text(doc.get("docType_s"))
 
     abstract = _text(doc.get("abstract_s"))

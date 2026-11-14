@@ -72,6 +72,21 @@ CATEGORY_LABELS = {
     "q-fin.ST": "Statistical Finance",
 }
 
+# Archive-level fallback so an unmapped category such as q-bio.QM reads as a
+# discipline instead of leaking the raw code into the chart.
+ARCHIVE_LABELS = {
+    "cs": "Computer Science", "stat": "Statistics", "math": "Mathematics",
+    "math-ph": "Mathematical Physics", "eess": "Electrical Engineering",
+    "econ": "Economics", "q-bio": "Quantitative Biology",
+    "q-fin": "Quantitative Finance", "physics": "Physics",
+    "astro-ph": "Astrophysics", "cond-mat": "Condensed Matter",
+    "gr-qc": "General Relativity", "hep-ex": "High Energy Physics",
+    "hep-lat": "High Energy Physics", "hep-ph": "High Energy Physics",
+    "hep-th": "High Energy Physics", "nucl-ex": "Nuclear Physics",
+    "nucl-th": "Nuclear Physics", "quant-ph": "Quantum Physics",
+    "nlin": "Nonlinear Sciences",
+}
+
 ARXIV_SOURCE = VenueSignals(
     name="arXiv (Cornell University)",
     type="repository",
@@ -105,7 +120,7 @@ def _label_for_category(raw: str | None) -> str | None:
     for part in raw.split():
         if part in CATEGORY_LABELS:
             return CATEGORY_LABELS[part]
-    return head or None
+    return ARCHIVE_LABELS.get(head.split(".", 1)[0]) if head else None
 
 
 def _venue_for_category(primary_term: str | None) -> tuple[str | None, VenueSignals]:
