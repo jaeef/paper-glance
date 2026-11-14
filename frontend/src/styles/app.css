@@ -28,7 +28,7 @@
   --color-accent: var(--primary);
   --color-accent-foreground: var(--primary-foreground);
   --color-accent-hover: var(--primary);
-  --color-accent-ink: var(--primary-foreground);
+  --color-accent-ink: var(--primary);
   --color-accent-wash: color-mix(in srgb, var(--primary) 12%, transparent);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -53,6 +53,8 @@
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-raised: var(--surface-raised);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
   --color-hover: var(--surface-hover);
   --color-active: var(--surface-active);
   --color-rule: var(--rule);

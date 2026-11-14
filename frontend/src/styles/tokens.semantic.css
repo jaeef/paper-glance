@@ -13,8 +13,10 @@
   --canvas: var(--background);
   --surface: var(--card);
   --surface-raised: var(--secondary);
-  --surface-hover: var(--accent);
-  --surface-active: var(--accent);
+  /* Not var(--accent): this file redefines --accent as the brand colour below,
+     which turned every hover into a solid green block. */
+  --surface-hover: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --surface-active: color-mix(in srgb, var(--foreground) 11%, transparent);
   --surface-inset: var(--muted);
 
   /* ---------- Rules ---------- */

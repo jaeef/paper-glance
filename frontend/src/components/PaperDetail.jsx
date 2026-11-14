@@ -1,726 +1,347 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   FileDown, BookOpen, Link2, Copy, Globe, OctagonX, FlaskConical,
-  Lock, Building2, LockKeyhole, Database, X, Eye,
+  Building2, Eye, EyeOff, Trophy, Layers, CalendarClock, ChevronDown,
 } from 'lucide-react'
 
 import { fmtInt, fmtNum, citesPerYear, doiOf, cleanMarkup } from '../lib/format'
 import { SOURCE_NAMES } from '../lib/sources'
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
-} from './ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Banner } from './ui/feedback'
-import { getLibrary, saveLibraryItem, deleteLibraryItem } from '../api'
-
-function Meta({ k, v, title }) {
-  // A field with no value renders as absent, not as an empty cell. This is
-  // the rule the whole codebase is built on: no default-valued data, ever.
-  if (v === null || v === undefined || v === '') return null
-  return (
-    <div title={title}>
-      <div className="micro mb-0.5">{k}</div>
-      <div className="text-sm break-words">{v}</div>
-    </div>
-  )
-}
-
-const TILE_TONES = {
-  ok: 'border-ok-border bg-ok-bg text-ok',
-  accent: 'border-primary/40 bg-surface text-primary',
-  neutral: 'border-rule bg-raised text-ink',
-}
-
-/** One headline number, tinted by what it means.
- *
- *  `value === null` renders an em-dash and the reason it is missing, never a
- *  zero. A tile reading "0 citations" for a paper whose count was never looked
- *  up is the exact fabrication this project refuses to commit. */
-function MetricTile({ label, value, hint, tone = 'neutral' }) {
-  const absent = value === null || value === undefined || value === ''
-  return (
-    <div
-      className={`rounded-md border px-2.5 py-2 min-w-0 ${TILE_TONES[tone] || TILE_TONES.neutral}`}
-    >
-      <div className="micro mb-0.5 truncate">{label}</div>
-      <div className={`text-xl font-bold leading-tight tnum truncate ${absent ? 'opacity-45' : ''}`}>
-        {absent ? '—' : value}
-      </div>
-      {hint ? <div className="text-xs opacity-70 truncate mt-0.5">{hint}</div> : null}
-    </div>
-  )
-}
 
 const LICENSE_LABELS = {
-  'cc-by': 'CC BY — free to share and adapt with attribution',
-  'cc-by-sa': 'CC BY-SA — share alike',
-  'cc-by-nc': 'CC BY-NC — non-commercial only',
-  'cc-by-nc-sa': 'CC BY-NC-SA — non-commercial, share alike',
-  'cc-by-nd': 'CC BY-ND — no derivatives',
-  'cc-by-nc-nd': 'CC BY-NC-ND — non-commercial, no derivatives',
-  'cc0': 'CC0 — public domain dedication',
+  'cc-by': 'CC BY: share and adapt with attribution',
+  'cc-by-sa': 'CC BY-SA: share alike',
+  'cc-by-nc': 'CC BY-NC: non-commercial only',
+  'cc-by-nc-sa': 'CC BY-NC-SA: non-commercial, share alike',
+  'cc-by-nd': 'CC BY-ND: no derivatives',
+  'cc-by-nc-nd': 'CC BY-NC-ND: non-commercial, no derivatives',
+  'cc0': 'CC0: public domain dedication',
 }
 
 const OA_VERSION_LABELS = {
   publishedVersion: 'Published version (peer reviewed)',
   acceptedVersion: 'Accepted manuscript (peer reviewed)',
-  submittedVersion: 'Submitted preprint — NOT peer reviewed',
+  submittedVersion: 'Submitted preprint (not peer reviewed)',
 }
 
-const READ_STATUSES = [
-  { value: 'to_read', label: 'To read' },
-  { value: 'reading', label: 'Reading' },
-  { value: 'done', label: 'Done' },
-  { value: 'skipped', label: 'Skipped' },
-]
+const AUTHORS_SHOWN = 6
+const ABSTRACT_CLAMP = 700 // characters before "Show more"
 
-const STATUS_LABELS = Object.fromEntries(
-  READ_STATUSES.map((entry) => [entry.value, entry.label]),
-)
+function Meta({ k, v }) {
+  // A field with no value renders as absent, never as a placeholder.
+  if (v === null || v === undefined || v === '') return null
+  return (
+    <div className="min-w-0">
+      <dt className="micro mb-0.5">{k}</dt>
+      <dd className="text-sm break-words">{v}</dd>
+    </div>
+  )
+}
 
-function annotationKey(paper) {
-  const doi = String(paper?.doi || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\/doi\.org\//, '')
-    .replace(/^doi:/, '')
-  if (doi.startsWith('10.')) return `doi:${doi}`
-  const arxivId = String(paper?.arxiv_id || '')
-    .trim()
-    .toLowerCase()
-    .replace(/v\d+$/, '')
-  if (arxivId) return `arxiv:${arxivId}`
-  return `id:${paper?.id || ''}`
+function Stat({ label, value, hint }) {
+  const absent = value === null || value === undefined || value === ''
+  return (
+    <div className="min-w-0 px-3 py-2">
+      <div className="micro mb-0.5 truncate">{label}</div>
+      <div className={`text-lg font-bold leading-tight tnum truncate ${absent ? 'text-ink-3' : 'text-ink'}`}>
+        {absent ? '—' : value}
+      </div>
+      {hint ? <div className="text-[11px] text-ink-3 truncate mt-0.5">{hint}</div> : null}
+    </div>
+  )
+}
+
+/** Where this paper sits in the set on screen. Arithmetic only. */
+function setContext(paper, setPapers) {
+  if (!setPapers || setPapers.length < 2) return []
+  const lines = []
+  if (paper.cited_by_count != null) {
+    const counted = setPapers.filter((p) => p.cited_by_count != null)
+    const rank = 1 + counted.filter((p) => p.cited_by_count > paper.cited_by_count).length
+    lines.push({
+      icon: Trophy,
+      text: <><b>#{rank}</b> of {counted.length} by citations{counted.length < setPapers.length ? ' (papers with a count)' : ''}</>,
+    })
+  }
+  if (paper.subfield) {
+    const same = setPapers.filter((p) => p.subfield === paper.subfield).length
+    lines.push({
+      icon: Layers,
+      text: <><b>{same}</b> of {setPapers.length} papers are in {paper.subfield} ({Math.round((same / setPapers.length) * 100)}%)</>,
+    })
+  }
+  if (paper.year) {
+    const dated = setPapers.filter((p) => p.year)
+    const pct = (n) => Math.round((n / dated.length) * 100)
+    const older = pct(dated.filter((p) => p.year < paper.year).length)
+    const newer = pct(dated.filter((p) => p.year > paper.year).length)
+    lines.push({
+      icon: CalendarClock,
+      text: older >= newer
+        ? <>Newer than <b>{older}%</b> of the set</>
+        : <>Older than <b>{newer}%</b> of the set</>,
+    })
+  }
+  return lines
 }
 
 /**
- * Paper inspector.
- *
- * Presented as a docked side panel, not a centred modal. Reading a set means
- * holding one paper in view while scanning the others, and a centred overlay
- * hides exactly the thing you are comparing against. Radix still supplies the
- * focus trap, scroll lock and Escape handling; the change is that it no longer
- * covers the list.
+ * Paper inspector, docked right so the list stays visible while you read.
+ * Order follows the question a reader asks: what is it, can I read it, does
+ * it matter here, what does it say, then the fine print.
  */
-export default function PaperDetail({ paper, onClose, onCopyDoi, onToast }) {
-  const [annotation, setAnnotation] = useState({ status: null, tags: [], note: null })
-  const [noteDraft, setNoteDraft] = useState('')
-  const [tagDraft, setTagDraft] = useState('')
-  const [annotationsReady, setAnnotationsReady] = useState(false)
-  const [annotationSaving, setAnnotationSaving] = useState(false)
-  const [annotationMessage, setAnnotationMessage] = useState(null)
-  const [libraryItems, setLibraryItems] = useState([])
-  const [libraryOpen, setLibraryOpen] = useState(false)
+export default function PaperDetail({ paper, setPapers, onClose, onCopyDoi, onToast }) {
   const [pdfPreview, setPdfPreview] = useState(false)
+  const [allAuthors, setAllAuthors] = useState(false)
+  const [fullAbstract, setFullAbstract] = useState(false)
 
   useEffect(() => {
-    let active = true
-    setAnnotationsReady(false)
-    setAnnotationSaving(false)
-    setAnnotationMessage(null)
-    setTagDraft('')
-    setLibraryOpen(false)
     setPdfPreview(false)
-    if (!paper) {
-      setAnnotationsReady(true)
-      return undefined
-    }
-    getLibrary()
-      .then((data) => {
-        if (!active) return
-        const items = Array.isArray(data.items) ? data.items : []
-        setLibraryItems(items)
-        const found = items.find((item) => item.key === annotationKey(paper))
-        const next = {
-          status: found?.status || null,
-          tags: Array.isArray(found?.tags) ? found.tags : [],
-          note: found?.note || null,
-        }
-        setAnnotation(next)
-        setNoteDraft(next.note || '')
-      })
-      .catch(() => {
-        if (!active) return
-        setLibraryItems([])
-        setAnnotation({ status: null, tags: [], note: null })
-        setNoteDraft('')
-        setAnnotationMessage('Notes unavailable. Backend not reachable.')
-      })
-      .finally(() => {
-        if (active) setAnnotationsReady(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [paper?.id, paper?.doi, paper?.arxiv_id])
+    setAllAuthors(false)
+    setFullAbstract(false)
+  }, [paper?.id])
+
+  const context = useMemo(() => (paper ? setContext(paper, setPapers) : []), [paper, setPapers])
 
   if (!paper) return null
 
-  const venue = paper.venue
   const doi = doiOf(paper)
   const cpy = citesPerYear(paper)
-  const noteChanged = (annotation.note || '') !== noteDraft
-  const hasAnnotation = Boolean(annotation.status || annotation.tags.length || annotation.note)
+  const abstract = paper.has_abstract ? cleanMarkup(paper.abstract) : null
+  const longAbstract = abstract && abstract.length > ABSTRACT_CLAMP
+  const authors = paper.authors || []
+  const shownAuthors = allAuthors ? authors : authors.slice(0, AUTHORS_SHOWN)
+  const venueName = paper.venue?.name
 
-  async function saveAnnotation(patch = {}) {
-    const key = annotationKey(paper)
-    const nextStatus = patch.status !== undefined ? patch.status : annotation.status
-    const nextTags = patch.tags !== undefined ? patch.tags : annotation.tags
-    const nextNote = patch.note !== undefined ? patch.note : noteDraft
-    setAnnotation({ status: nextStatus, tags: nextTags, note: nextNote })
-    setAnnotationSaving(true)
-    setAnnotationMessage(null)
-    try {
-      const saved = await saveLibraryItem({ paper, status: nextStatus, tags: nextTags, note: nextNote })
-      if (saved.deleted) {
-        setAnnotation({ status: null, tags: [], note: null })
-        setNoteDraft('')
-        setLibraryItems((items) => items.filter((item) => item.key !== key))
-        setAnnotationMessage('Cleared')
-        return
-      }
-      setAnnotation({
-        status: saved.status || null,
-        tags: Array.isArray(saved.tags) ? saved.tags : [],
-        note: saved.note || null,
-      })
-      setNoteDraft(saved.note || '')
-      setLibraryItems((items) => [saved, ...items.filter((item) => item.key !== key)])
-      setAnnotationMessage('Saved')
-    } catch {
-      setAnnotationMessage('Could not save notes.')
-    } finally {
-      setAnnotationSaving(false)
-    }
-  }
+  // The single best way to read it, promoted to the primary button.
+  const primaryRead = paper.pdf_url
+    ? { href: paper.pdf_url, icon: FileDown, label: 'Read PDF' }
+    : paper.ar5iv_url
+      ? { href: paper.ar5iv_url, icon: BookOpen, label: 'Read on ar5iv' }
+      : paper.oa_landing_page
+        ? { href: paper.oa_landing_page, icon: Globe, label: paper.is_oa ? 'Read free' : 'Publisher page' }
+        : null
 
-  async function clearAnnotation() {
-    const key = annotationKey(paper)
-    setAnnotationSaving(true)
-    setAnnotationMessage(null)
-    try {
-      // 404 means there was nothing to clear, which is the outcome we want.
-      await deleteLibraryItem(key).catch((err) => { if (err.status !== 404) throw err })
-      setAnnotation({ status: null, tags: [], note: null })
-      setNoteDraft('')
-      setLibraryItems((items) => items.filter((item) => item.key !== key))
-      setAnnotationMessage('Cleared')
-    } catch {
-      setAnnotationMessage('Could not clear notes.')
-    } finally {
-      setAnnotationSaving(false)
-    }
-  }
+  const copy = (text, what) =>
+    navigator.clipboard
+      .writeText(text)
+      .then(() => onToast(`${what} copied`))
+      .catch(() => onToast('Could not access the clipboard', true))
 
-  function addTag() {
-    const value = tagDraft.trim()
-    if (!value) return
-    setTagDraft('')
-    if (annotation.tags.some((tag) => tag.toLowerCase() === value.toLowerCase())) return
-    saveAnnotation({ tags: [...annotation.tags, value.slice(0, 40)] })
-  }
-
-  async function copyAbstract() {
-    if (!paper.abstract) return
-    try {
-      await navigator.clipboard.writeText(cleanMarkup(paper.abstract))
-      onToast('Abstract copied')
-    } catch {
-      onToast('Could not access the clipboard', true)
-    }
-  }
+  const access = paper.pdf_url
+    ? 'Free PDF'
+    : paper.is_oa
+      ? 'Open access'
+      : paper.is_oa === false
+        ? 'Closed'
+        : null
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) {
-          if (noteChanged && annotationsReady) saveAnnotation({ note: noteDraft })
-          onClose()
-        }
-      }}
-    >
-      <DialogContent side="right" className="p-5">
-        <DialogHeader>
-          <DialogTitle
-            className={paper.is_retracted ? 'line-through text-ink-3' : undefined}
-          >
-            {cleanMarkup(paper.title) || 'Untitled'}
-          </DialogTitle>
-          {paper.subfield ? (
-            <DialogDescription>
-              {[paper.domain, paper.field, paper.subfield].filter(Boolean).join(' › ')}
-            </DialogDescription>
-          ) : null}
-        </DialogHeader>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent side="right" className="p-0">
+        <div className="px-5 pt-5 pb-4 rule-b bg-surface-raised/40">
+          <div className="flex items-center gap-1.5 flex-wrap mb-2 text-[11px] text-ink-3">
+            {paper.source && (
+              <span className="font-semibold uppercase tracking-wide">{SOURCE_NAMES[paper.source] || paper.source}</span>
+            )}
+            {paper.year && <span>· {paper.year}</span>}
+            {paper.venue?.type && <span>· {paper.venue.type}</span>}
+          </div>
 
-        <div className="flex flex-col gap-3">
+          <DialogHeader>
+            <DialogTitle
+              className={`text-xl leading-snug pr-8 ${paper.is_retracted ? 'line-through text-ink-3' : ''}`}
+            >
+              {cleanMarkup(paper.title) || 'Untitled'}
+            </DialogTitle>
+            {(paper.subfield || venueName) && (
+              <DialogDescription className="text-xs">
+                {[paper.subfield, venueName].filter(Boolean).join(' · ')}
+              </DialogDescription>
+            )}
+          </DialogHeader>
+
+          {authors.length > 0 && (
+            <p className="mt-2 text-sm text-ink-2 leading-relaxed">
+              {shownAuthors.map((a) => a.name).join(', ')}
+              {authors.length > AUTHORS_SHOWN && (
+                <button
+                  type="button"
+                  className="ml-1 text-primary hover:underline"
+                  onClick={() => setAllAuthors((v) => !v)}
+                >
+                  {allAuthors ? 'show fewer' : `+${authors.length - AUTHORS_SHOWN} more`}
+                </button>
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2 mt-4">
+            {primaryRead ? (
+              <Button as="a" variant="primary" href={primaryRead.href} target="_blank" rel="noopener noreferrer">
+                <primaryRead.icon size={14} /> {primaryRead.label}
+              </Button>
+            ) : (
+              <span className="text-xs italic text-ink-3 self-center">No free full text found.</span>
+            )}
+            {paper.pdf_url && (
+              <Button variant="ghost" onClick={() => setPdfPreview((v) => !v)} aria-pressed={pdfPreview}>
+                {pdfPreview ? <EyeOff size={14} /> : <Eye size={14} />} {pdfPreview ? 'Hide preview' : 'Preview'}
+              </Button>
+            )}
+            {paper.ar5iv_url && primaryRead?.href !== paper.ar5iv_url && (
+              <Button as="a" variant="ghost" href={paper.ar5iv_url} target="_blank" rel="noopener noreferrer"
+                title="ar5iv renders any arXiv paper as free HTML">
+                <BookOpen size={14} /> ar5iv
+              </Button>
+            )}
+            {paper.oa_landing_page && primaryRead?.href !== paper.oa_landing_page && (
+              <Button as="a" variant="ghost" href={paper.oa_landing_page} target="_blank" rel="noopener noreferrer">
+                <Globe size={14} /> Publisher
+              </Button>
+            )}
+            {doi && (
+              <Button as="a" variant="ghost" href={`https://doi.org/${doi}`} target="_blank" rel="noopener noreferrer">
+                <Link2 size={14} /> DOI
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="px-5 py-4 flex flex-col gap-4">
           {paper.is_retracted && (
             <Banner tone="danger">
-              This record is flagged as <strong>retracted</strong>. Treat its results with suspicion.
+              <OctagonX size={14} className="inline mr-1 -mt-0.5" />
+              Flagged as <strong>retracted</strong>. Treat its results with suspicion.
             </Banner>
           )}
-
           {paper.oa_version === 'submittedVersion' && (
             <Banner tone="warn">
-              This is a <strong>preprint</strong>. It has not been peer reviewed. A journal version
-              may exist with different content.
+              <FlaskConical size={14} className="inline mr-1 -mt-0.5" />
+              <strong>Preprint</strong>, not peer reviewed. A journal version may differ.
             </Banner>
           )}
 
-          {/* Headline numbers first, each in its own tinted tile. This is the
-              thing a reader wants before they commit to the abstract, and it
-              was previously buried in a 13-cell grid below the text. */}
-          <div className="grid grid-cols-3 gap-2">
-            <MetricTile
+          {pdfPreview && paper.pdf_url && (
+            <div className="rounded-md border border-rule overflow-hidden bg-raised">
+              <iframe
+                src={paper.pdf_url}
+                title={`PDF preview: ${paper.title || 'paper'}`}
+                className="w-full h-[60vh] bg-canvas"
+                loading="lazy"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-4 divide-x divide-rule rounded-lg border border-rule bg-surface">
+            <Stat
               label="Citations"
-              value={paper.cited_by_count === null || paper.cited_by_count === undefined
-                ? null
-                : fmtInt(paper.cited_by_count)}
-              hint={
-                paper.cited_by_count === null || paper.cited_by_count === undefined
-                  ? 'no data'
-                  : (paper.citation_source || 'free source')
-              }
-              tone="ok"
+              value={paper.cited_by_count == null ? null : fmtInt(paper.cited_by_count)}
+              hint={paper.cited_by_count == null ? 'no data' : paper.citation_source || 'free source'}
             />
-            <MetricTile
-              label="Per year"
-              value={cpy === null ? null : fmtNum(cpy, 1)}
-              hint={cpy === null ? 'needs a year' : 'since publication'}
-              tone="accent"
-            />
-            <MetricTile
-              label="Published"
-              value={paper.year ?? null}
-              hint={paper.publication_date || null}
-              tone="neutral"
-            />
+            <Stat label="Per year" value={cpy === null ? null : fmtNum(cpy, 1)} hint={cpy === null ? 'n/a' : 'average'} />
+            <Stat label="Published" value={paper.year ?? null} hint={paper.publication_date || null} />
+            <Stat label="Access" value={access} hint={paper.license || null} />
           </div>
 
-          {/* Signal badges, each coloured by meaning. Green means free to read
-              and nothing else; a preprint is amber; restricted is achromatic. */}
-          <div className="flex flex-wrap gap-1.5">
-            {paper.is_retracted && (
-              <Badge tone="danger" icon={OctagonX}>Retracted</Badge>
-            )}
-            {paper.pdf_url ? (
-              <Badge tone="ok" icon={FileDown}>Free PDF</Badge>
-            ) : paper.oa_landing_page && paper.is_oa ? (
-              <Badge tone="ok" icon={BookOpen}>Free to read</Badge>
-            ) : null}
-            {paper.oa_version === 'submittedVersion' && (
-              <Badge tone="warn" icon={FlaskConical}>Preprint</Badge>
-            )}
-            {paper.license && (
-              <Badge tone="restricted" icon={Lock}>{paper.license}</Badge>
-            )}
-            {paper.venue?.type && (
-              <Badge tone="info" icon={Building2}>{paper.venue.type}</Badge>
-            )}
-            {paper.is_oa === false && (
-              <Badge tone="muted" icon={LockKeyhole}>Not open access</Badge>
-            )}
-            {paper.source && (
-              <Badge tone="muted" icon={Database}>{SOURCE_NAMES[paper.source] || paper.source}</Badge>
-            )}
-          </div>
-
-          {paper.license && LICENSE_LABELS[paper.license] && (
-            <p className="text-xs text-ink-3">
-              Licence: {LICENSE_LABELS[paper.license]}
-            </p>
-          )}
-
-          {paper.has_abstract ? (
-            <section>
-              <h3 className="micro mb-1.5">Abstract</h3>
-              <p className="text-md leading-relaxed text-ink-2 break-words">{cleanMarkup(paper.abstract)}</p>
-            </section>
-          ) : (
-            <p className="text-sm italic text-ink-3 border-l-2 border-rule-strong pl-3 py-1.5 bg-raised rounded-r-md">
-              No abstract available for this record.
-            </p>
-          )}
-
-          {paper.authors?.length > 0 && (
-            <section>
-              <h3 className="micro mb-1.5">
-                Authors {paper.authors.length > 12 ? `(${paper.authors.length})` : ''}
-              </h3>
-              <div className="flex flex-wrap gap-1">
-                {paper.authors.slice(0, 20).map((author) => (
-                  <span
-                    key={author.id || author.name}
-                    className="text-xs px-1.5 py-1 rounded-xs border border-rule bg-raised"
-                  >
-                    {author.name}
-                  </span>
+          {context.length > 0 && (
+            <section className="rounded-lg border border-primary/25 bg-primary/5 px-3.5 py-3">
+              <h3 className="micro mb-2 text-primary">In this set</h3>
+              <ul className="flex flex-col gap-1.5">
+                {context.map(({ icon: Icon, text }, i) => (
+                  <li key={i} className="flex items-center gap-2 text-sm text-ink-2">
+                    <Icon size={14} className="text-primary shrink-0" aria-hidden />
+                    <span>{text}</span>
+                  </li>
                 ))}
-                {paper.authors.length > 20 && (
-                  <span className="text-xs px-1.5 py-1 rounded-xs border border-rule bg-raised text-ink-3">
-                    +{paper.authors.length - 20} more
-                  </span>
-                )}
-              </div>
+              </ul>
             </section>
           )}
 
-          <section className="pt-3 rule-t">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="micro">My notes</h3>
-              <div className="flex items-center gap-2 min-w-0">
-                {annotationMessage ? (
-                  <span
-                    className={`text-xs truncate ${
-                      annotationMessage === 'Saved' || annotationMessage === 'Cleared'
-                        ? 'text-ok'
-                        : 'text-danger'
-                    }`}
-                  >
-                    {annotationMessage}
-                  </span>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setLibraryOpen((open) => !open)}
-                  disabled={!annotationsReady}
-                  aria-expanded={libraryOpen}
-                >
-                  Library{libraryItems.length ? ` (${libraryItems.length})` : ''}
+          <section>
+            <div className="flex items-center justify-between mb-1.5">
+              <h3 className="micro">Abstract</h3>
+              {abstract && (
+                <Button size="sm" variant="ghost" onClick={() => copy(abstract, 'Abstract')} aria-label="Copy abstract">
+                  <Copy size={12} /> Copy
                 </Button>
-              </div>
+              )}
             </div>
-
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {READ_STATUSES.map((entry) => (
-                <Button
-                  key={entry.value}
-                  size="sm"
-                  variant={annotation.status === entry.value ? 'default' : 'ghost'}
-                  disabled={!annotationsReady || annotationSaving}
-                  aria-pressed={annotation.status === entry.value}
-                  onClick={() =>
-                    saveAnnotation({
-                      status: annotation.status === entry.value ? null : entry.value,
-                    })
-                  }
-                >
-                  {entry.label}
-                </Button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 mb-2">
-              {annotation.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 text-xs px-1.5 py-1 rounded-xs border border-rule bg-raised"
-                >
-                  {tag}
+            {abstract ? (
+              <>
+                <p className="text-[14.5px] leading-[1.7] text-ink-2 break-words">
+                  {longAbstract && !fullAbstract ? `${abstract.slice(0, ABSTRACT_CLAMP).trimEnd()}…` : abstract}
+                </p>
+                {longAbstract && (
                   <button
                     type="button"
-                    onClick={() =>
-                      saveAnnotation({
-                        tags: annotation.tags.filter((value) => value !== tag),
-                      })
-                    }
-                    className="text-ink-3 hover:text-ink"
-                    aria-label={`Remove tag ${tag}`}
-                    disabled={annotationSaving}
+                    className="mt-1 text-xs font-medium text-primary hover:underline"
+                    onClick={() => setFullAbstract((v) => !v)}
                   >
-                    <X size={11} />
+                    {fullAbstract ? 'Show less' : 'Show full abstract'}
                   </button>
-                </span>
-              ))}
-              <input
-                value={tagDraft}
-                onChange={(event) => setTagDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    addTag()
-                  }
-                  if (event.key === 'Escape') setTagDraft('')
-                }}
-                onBlur={addTag}
-                placeholder="Add tag"
-                maxLength={40}
-                disabled={!annotationsReady || annotationSaving}
-                aria-label="Add tag"
-                className="h-[26px] w-[110px] rounded-xs border border-rule bg-surface px-2 text-xs outline-none focus:border-accent"
-              />
-            </div>
-
-            <textarea
-              value={noteDraft}
-              onChange={(event) => {
-                setNoteDraft(event.target.value)
-                setAnnotationMessage(null)
-              }}
-              onBlur={() => {
-                if (noteChanged) saveAnnotation({ note: noteDraft })
-              }}
-              placeholder="Why did you save this? What should future-you remember?"
-              rows={3}
-              maxLength={10000}
-              disabled={!annotationsReady || annotationSaving}
-              aria-label="Note"
-              className="w-full resize-y rounded-md border border-rule bg-surface px-2.5 py-2 text-sm leading-relaxed outline-none focus:border-accent"
-            />
-
-            <div className="flex items-center justify-between gap-2 mt-1.5">
-              <span className="text-xs text-ink-3">
-                {annotationSaving
-                  ? 'Saving…'
-                  : annotationsReady
-                    ? 'Notes stay on this machine'
-                    : 'Loading notes…'}
-              </span>
-              <div className="flex gap-1.5">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => saveAnnotation({ note: noteDraft })}
-                  disabled={!annotationsReady || annotationSaving || !noteChanged}
-                >
-                  Save note
-                </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  onClick={clearAnnotation}
-                  disabled={!annotationsReady || annotationSaving || !hasAnnotation}
-                >
-                  Clear
-                </Button>
-              </div>
-            </div>
-
-            {libraryOpen ? (
-              <div className="mt-2 rounded-md border border-rule bg-raised/50 p-2">
-                <div className="flex items-center justify-between mb-1.5">
-                  <h4 className="micro">Saved notes</h4>
-                  <button
-                    type="button"
-                    onClick={() => setLibraryOpen(false)}
-                    className="text-ink-3 hover:text-ink"
-                    aria-label="Close saved notes"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-                {libraryItems.length === 0 ? (
-                  <p className="text-xs text-ink-3">No annotated papers yet.</p>
-                ) : (
-                  <ul className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-1">
-                    {libraryItems.slice(0, 50).map((item) => {
-                      const itemDoi = doiOf(item)
-                      return (
-                        <li
-                          key={item.key}
-                          className="rounded-sm border border-rule bg-surface px-2 py-1.5"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium leading-snug">
-                              {item.title || item.key}
-                            </span>
-                            {item.status ? (
-                              <span className="text-[10px] text-ink-3 whitespace-nowrap">
-                                {STATUS_LABELS[item.status] || item.status}
-                              </span>
-                            ) : null}
-                          </div>
-                          {item.tags?.length ? (
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {item.tags.map((tag) => (
-                                <span key={tag} className="text-[10px] text-ink-3">
-                                  #{tag}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
-                          {item.note ? (
-                            <p className="mt-1 max-h-24 overflow-hidden text-xs text-ink-2 whitespace-pre-wrap">
-                              {item.note}
-                            </p>
-                          ) : null}
-                          {itemDoi || item.arxiv_id ? (
-                            <a
-                              className="mt-1 inline-block text-[11px] text-accent hover:underline"
-                              href={
-                                itemDoi
-                                  ? `https://doi.org/${itemDoi}`
-                                  : `https://arxiv.org/abs/${item.arxiv_id}`
-                              }
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Open paper
-                            </a>
-                          ) : null}
-                        </li>
-                      )
-                    })}
-                  </ul>
                 )}
-              </div>
-            ) : null}
+              </>
+            ) : (
+              <p className="text-sm italic text-ink-3">No abstract available for this record.</p>
+            )}
           </section>
 
-          {/* Grouped rather than one flat 13-cell grid: a reader looking for
-              "where was this published" should not have to scan past citation
-              counts. Every cell still renders only when the value exists, so
-              these grids have holes by design rather than dashes. */}
-          <section className="pt-3 rule-t">
-            <h3 className="micro mb-2">Publication</h3>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-              <Meta k="Published in" v={venue?.name} />
-              <Meta k="Type" v={venue?.type} title="journal, conference, repository or book" />
-              <Meta k="Publisher" v={venue?.publisher} />
-              <Meta k="Published" v={paper.publication_date || paper.year} />
-              <Meta
-                k="Volume / issue / page"
-                v={
-                  [paper.volume, paper.issue, paper.first_page].filter(Boolean).join(' · ') || null
-                }
-              />
-            </div>
-          </section>
-
-          <section className="pt-3 rule-t">
-            <h3 className="micro mb-2">Access &amp; identifiers</h3>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-              <Meta
-                k="Open access"
-                v={[
-                  paper.oa_status,
-                  paper.oa_version ? OA_VERSION_LABELS[paper.oa_version] || paper.oa_version : null,
-                ]
-                  .filter(Boolean)
-                  .join(' — ') || null}
-              />
-              <Meta
-                k="Free full text"
-                v={paper.pdf_url ? 'Direct PDF' : paper.oa_landing_page ? 'Publisher page (open access)' : null}
-              />
-              <Meta k="Source" v={SOURCE_NAMES[paper.source] || paper.source} />
-              <Meta k="DOI" v={doi} />
-              <Meta k="Language" v={paper.language} />
-              <Meta k="Field" v={paper.subfield} />
-            </div>
-          </section>
-
-          {paper.topics?.length > 0 && (
+          {(paper.topics?.length > 0 || paper.keywords?.length > 0) && (
             <section>
               <h3 className="micro mb-1.5">Topics</h3>
               <div className="flex flex-wrap gap-1">
-                {paper.topics.map((topic) => (
-                  <Badge key={topic} tone="info">{topic}</Badge>
-                ))}
-                {paper.keywords?.slice(0, 8).map((keyword) => (
-                  <Badge key={`k-${keyword}`} tone="muted">{keyword}</Badge>
+                {[...new Set([...(paper.topics || []), ...(paper.keywords || []).slice(0, 8)])].map((t) => (
+                  <Badge key={t} tone="info">{t}</Badge>
                 ))}
               </div>
             </section>
           )}
 
-          {/* Every outbound link opens in the same tab. A link inside a row
-              whose own onClick opens the inspector asks the browser for a new
-              tab from a gesture it never received, so the popup blocker
-              suppresses it silently and it reads as a blank page. Ctrl/Cmd-click
-              and middle-click still open one, because those are real gestures. */}
-          {/* Actions split into "read it" and "work with it". Six undifferentiated
-              buttons in a row give no hint that one of them is the whole point.
-              Every outbound link opens in a new tab so the set you assembled
-              stays exactly where you left it. */}
-          <div className="pt-3 rule-t">
-            <h3 className="micro mb-2">Read</h3>
-            <div className="flex flex-wrap gap-2">
-              {paper.pdf_url ? (
-                <>
-                  <Button as="a" variant="primary" href={paper.pdf_url}
-                    target="_blank" rel="noopener noreferrer">
-                    <FileDown size={14} /> Open PDF
-                  </Button>
-                  <Button variant="ghost" onClick={() => setPdfPreview((value) => !value)}>
-                    <Eye size={14} /> {pdfPreview ? 'Hide preview' : 'Preview PDF'}
-                  </Button>
-                </>
-              ) : null}
-              {paper.ar5iv_url && (
-                <Button as="a" href={paper.ar5iv_url}
-                  target="_blank" rel="noopener noreferrer"
-                  title="ar5iv renders any arXiv paper as free HTML. No download, no account.">
-                  <BookOpen size={14} /> Read on ar5iv
-                </Button>
-              )}
-              {paper.oa_landing_page && (
-                <Button as="a" href={paper.oa_landing_page}
-                  target="_blank" rel="noopener noreferrer">
-                  <Globe size={14} />
-                  {paper.source === 'doaj' ? 'Read free (publisher)' : 'Publisher page'}
-                </Button>
-              )}
-              {!paper.pdf_url && !paper.ar5iv_url && !paper.oa_landing_page && (
-                <p className="text-xs italic text-ink-3">
-                  No free full text found.
-                </p>
-              )}
-            </div>
-            {paper.pdf_url && pdfPreview && (
-              <div className="mt-2 rounded-md border border-rule overflow-hidden bg-raised">
-                <iframe
-                  src={paper.pdf_url}
-                  title={`PDF preview — ${paper.title || 'paper'}`}
-                  className="w-full h-[60vh] bg-canvas"
-                  loading="lazy"
-                />
-              </div>
+          <section className="flex flex-wrap gap-2">
+            {doi && (
+              <Button size="sm" onClick={() => onCopyDoi(doi)}>
+                <Copy size={12} /> Copy DOI
+              </Button>
             )}
-          </div>
+            {paper.title && (
+              <Button size="sm" onClick={() => copy(cleanMarkup(paper.title), 'Title')}>
+                <Copy size={12} /> Copy title
+              </Button>
+            )}
+          </section>
 
-          <div>
-            <h3 className="micro mb-2">Cite &amp; copy</h3>
-            <div className="flex flex-wrap gap-2">
-              {doi && (
-                <>
-                  <Button as="a" href={`https://doi.org/${doi}`}
-                    target="_blank" rel="noopener noreferrer">
-                    <Link2 size={14} /> Resolve DOI
-                  </Button>
-                  <Button onClick={() => onCopyDoi(doi)}>
-                    <Copy size={14} /> Copy DOI
-                  </Button>
-                </>
-              )}
-              {paper.has_abstract && (
-                <Button onClick={copyAbstract}>
-                  <Copy size={14} /> Copy abstract
-                </Button>
-              )}
-              {paper.title && (
-                <Button
-                  onClick={() => {
-                    navigator.clipboard
-                      .writeText(paper.title)
-                      .then(() => onToast('Title copied'))
-                      .catch(() => onToast('Could not access the clipboard', true))
-                  }}
-                >
-                  <Copy size={14} /> Copy title
-                </Button>
-              )}
-              {!doi && !paper.has_abstract && !paper.title && (
-                <p className="text-xs italic text-ink-3">
-                  Nothing here can be cited or copied — this record is missing a DOI, a title and
-                  an abstract.
-                </p>
-              )}
-            </div>
-          </div>
+          {/* Fine print, folded away: most readers never need it, and when
+              they do it is one click, not a scroll past it every time. */}
+          <details className="group rounded-lg border border-rule">
+            <summary className="flex items-center justify-between cursor-pointer select-none px-3.5 py-2.5 text-sm font-medium text-ink-2 hover:text-ink list-none">
+              Publication &amp; identifiers
+              <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 px-3.5 pb-3.5 pt-1">
+              <Meta k="Published in" v={venueName} />
+              <Meta k="Publisher" v={paper.venue?.publisher} />
+              <Meta k="Date" v={paper.publication_date || paper.year} />
+              <Meta k="Volume / issue / page" v={[paper.volume, paper.issue, paper.first_page].filter(Boolean).join(' · ') || null} />
+              <Meta k="Open access" v={[paper.oa_status, OA_VERSION_LABELS[paper.oa_version] || paper.oa_version].filter(Boolean).join(', ') || null} />
+              <Meta k="Licence" v={LICENSE_LABELS[paper.license] || paper.license} />
+              <Meta k="DOI" v={doi} />
+              <Meta k="arXiv" v={paper.arxiv_id} />
+              <Meta k="Language" v={paper.language} />
+              <Meta k="Field" v={[paper.domain, paper.field, paper.subfield].filter(Boolean).join(' › ') || null} />
+              <Meta k="Found via" v={SOURCE_NAMES[paper.source] || paper.source} />
+            </dl>
+          </details>
+
+          {paper.venue?.type && (
+            <p className="text-[11px] text-ink-3 flex items-center gap-1">
+              <Building2 size={11} aria-hidden /> Listed as a {paper.venue.type}
+              {paper.citation_source ? ` · citation count from ${paper.citation_source}` : ''}
+            </p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

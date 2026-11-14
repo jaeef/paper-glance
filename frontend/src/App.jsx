@@ -312,9 +312,12 @@ export default function App() {
     [draft, activeParams, page, papers.length, announce, toast],
   )
 
-  function handleSubmit() {
+  // `next` lets a filter click search with the value it just set, instead of
+  // the draft state that has not re-rendered yet.
+  function handleSubmit(next = draft) {
+    if ((next.topic || '').trim().length < 2) return
     setPage(1)
-    const normalized = normalizeParams(draft)
+    const normalized = normalizeParams(next)
     setActiveParams(normalized)
     runSearch(1, normalized, 'search')
   }
@@ -801,6 +804,7 @@ export default function App() {
       {detail && (
         <PaperDetail
           paper={detail}
+          setPapers={displayedGlancePapers}
           onClose={() => setDetail(null)}
           onCopyDoi={copyDoi}
           onToast={toast}
@@ -818,7 +822,7 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4 }}
               transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
-              className={`max-w-[340px] px-3.5 py-2 text-xs font-medium rounded-lg border bg-active shadow-pop ${
+              className={`max-w-[340px] px-3.5 py-2 text-xs font-medium rounded-lg border bg-popover shadow-pop ${
                 t.isError ? 'text-rose-600 dark:text-rose-400 border-rose-500/30' : 'text-ink border-rule-strong'
               }`}
             >

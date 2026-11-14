@@ -85,6 +85,13 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
     onSubmit()
   }
 
+  // Filters act immediately: a click that only edits a form nobody re-submits
+  // reads as a dead button. With no topic yet, App ignores the search.
+  const apply = (next) => {
+    onChange(next)
+    onSubmit(next)
+  }
+
   useEffect(() => {
     function onKey(e) {
       const tag = document.activeElement?.tagName
@@ -100,6 +107,21 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
   const set = (key) => (event) => {
     const el = event.target
     onChange({ ...draft, [key]: el.type === 'checkbox' ? el.checked : el.value })
+  }
+  const choose = (key) => (event) => apply({ ...draft, [key]: event.target.value })
+  // Year boxes apply on Enter or leaving the box, not on every keystroke.
+  const appliedYears = useRef(`${draft.minYear}|${draft.maxYear}`)
+  const applyYear = () => {
+    const years = `${draft.minYear}|${draft.maxYear}`
+    if (years === appliedYears.current) return
+    appliedYears.current = years
+    onSubmit(draft)
+  }
+  const yearKeys = (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      applyYear()
+    }
   }
 
   const activeCount =
@@ -172,7 +194,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
         <FilterChip
           active={draft.pdfOnly}
           icon={FileDown}
-          onClick={() => onChange({ ...draft, pdfOnly: !draft.pdfOnly })}
+          onClick={() => apply({ ...draft, pdfOnly: !draft.pdfOnly })}
         >
           PDF only
         </FilterChip>
@@ -216,6 +238,8 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
                   placeholder="2018"
                   value={draft.minYear}
                   onChange={set('minYear')}
+                  onBlur={applyYear}
+                  onKeyDown={yearKeys}
                 />
                 <Input
                   id="maxYear"
@@ -227,23 +251,25 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
                   placeholder={String(CURRENT_YEAR)}
                   value={draft.maxYear}
                   onChange={set('maxYear')}
+                  onBlur={applyYear}
+                  onKeyDown={yearKeys}
                 />
-                <Select id="sort" label="Sort by" value={draft.sort} onChange={set('sort')}>
+                <Select id="sort" label="Sort by" value={draft.sort} onChange={choose('sort')}>
                   {SORTS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </Select>
-                <Select id="workType" label="Paper type" value={draft.workType} onChange={set('workType')}>
+                <Select id="workType" label="Paper type" value={draft.workType} onChange={choose('workType')}>
                   {WORK_TYPES.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </Select>
-                <Select id="source" label="Search in" value={draft.source} onChange={set('source')}>
+                <Select id="source" label="Search in" value={draft.source} onChange={choose('source')}>
                   {SOURCE_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </Select>
-                <Select id="perPage" label="Results" value={draft.perPage} onChange={set('perPage')}>
+                <Select id="perPage" label="Results" value={draft.perPage} onChange={(e) => apply({ ...draft, perPage: Number(e.target.value) })}>
                   {[10, 25, 50, 100].map((n) => (
                     <option key={n} value={n}>{n} per page</option>
                   ))}
@@ -254,7 +280,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
                 <FilterChip
                   active={draft.oaOnly}
                   icon={Globe}
-                  onClick={() => onChange({ ...draft, oaOnly: !draft.oaOnly })}
+                  onClick={() => apply({ ...draft, oaOnly: !draft.oaOnly })}
                 >
                   Open access
                 </FilterChip>
@@ -266,7 +292,7 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
                   size="sm"
                   variant="ghost"
                   disabled={activeCount === 0}
-                  onClick={() => onChange({ ...DEFAULTS, topic: draft.topic })}
+                  onClick={() => apply({ ...DEFAULTS, topic: draft.topic })}
                   title="Clear every filter and keep your topic"
                 >
                   <RotateCcw size={12} aria-hidden="true" />
@@ -286,8 +312,8 @@ export default function SearchPanel({ draft, onChange, onSubmit, loading, topicR
               key={item}
               type="button"
               onClick={() => {
-                onChange({ ...draft, topic: item })
-                topicRef.current?.focus()
+                remember(item)
+                apply({ ...draft, topic: item })
               }}
               className="px-2 py-0.5 rounded-full border border-rule bg-surface hover:bg-surface-raised text-ink-2 transition-colors"
             >
